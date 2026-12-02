@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>麻雀ライク・ソロゲーム</title>
   <style>
     :root {
@@ -40,6 +40,7 @@
       inset: 0;
       width: 100vw;
       height: 100vh;
+      height: 100dvh;
       overflow: hidden;
     }
 
@@ -75,29 +76,29 @@
     }
 
     .hud-corner.top-left {
-      top: 14px;
-      left: 16px;
+      top: calc(14px + env(safe-area-inset-top, 0px));
+      left: calc(16px + env(safe-area-inset-left, 0px));
       flex-direction: column;
       align-items: flex-start;
     }
 
     .hud-corner.top-right {
-      top: 14px;
-      right: 16px;
+      top: calc(14px + env(safe-area-inset-top, 0px));
+      right: calc(16px + env(safe-area-inset-right, 0px));
       flex-direction: column;
       align-items: flex-end;
     }
 
     .hud-corner.bottom-left {
-      bottom: 14px;
-      left: 16px;
+      bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+      left: calc(16px + env(safe-area-inset-left, 0px));
       flex-direction: column;
       align-items: flex-start;
     }
 
     .hud-corner.bottom-right {
-      bottom: 14px;
-      right: 16px;
+      bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+      right: calc(16px + env(safe-area-inset-right, 0px));
       flex-direction: row;
       align-items: center;
     }
@@ -1075,15 +1076,15 @@
     }
 
     .hand-tile {
-      width: 60px;
-      height: 80px;
+      width: clamp(30px, 9.2vw, 60px);
+      height: clamp(42px, 12.4vw, 80px);
       cursor: pointer;
       transition: transform 0.14s ease;
     }
 
     .hand-tile .tile-glyph-svg {
-      width: 48px;
-      height: 48px;
+      width: clamp(23px, 7.2vw, 48px);
+      height: clamp(23px, 7.2vw, 48px);
     }
 
     .hand-tile:hover,
@@ -1092,15 +1093,15 @@
     }
 
     .hand-tile-blank {
-      width: 60px;
-      height: 80px;
+      width: clamp(30px, 9.2vw, 60px);
+      height: clamp(42px, 12.4vw, 80px);
       flex-shrink: 0;
       pointer-events: none;
     }
 
     .hand-tile.drawn,
     .hand-tile-blank.drawn {
-      margin-left: 18px;
+      margin-left: clamp(8px, 2.2vw, 18px);
     }
 
     .hand-tile.draw-in {
@@ -1118,23 +1119,37 @@
     }
 
     @media (max-width: 640px) {
-      .hud-corner.top-left { top: 8px; left: 8px; }
-      .hud-corner.top-right { top: 8px; right: 8px; }
-      .hud-corner.bottom-left { bottom: 8px; left: 8px; }
-      .hud-corner.bottom-right { bottom: 8px; right: 8px; }
-      .hud-card { padding: 7px 10px; gap: 9px; }
-      .hud-label { font-size: 0.68rem; }
-      .hud-value { font-size: 1.06rem; }
-      .wall-box { min-width: 120px; }
-      .dora-slot { min-width: 34px; min-height: 44px; }
-      .tile-sm { width: 34px; height: 44px; }
-      .tile-sm .tile-glyph-svg { width: 28px; height: 28px; }
-      .btn-hud { font-size: 0.82rem; padding: 7px 11px; }
-      .tenpai-indicator { font-size: 1.12rem; padding: 7px 16px; }
-      .bgm-slider { width: 62px; }
-      .hand-tile, .hand-tile-blank { width: 40px; height: 54px; }
-      .hand-tile .tile-glyph-svg { width: 32px; height: 32px; }
-      .hand-tile.drawn, .hand-tile-blank.drawn { margin-left: 10px; }
+      .hud-corner.top-left {
+        top: calc(8px + env(safe-area-inset-top, 0px));
+        left: calc(8px + env(safe-area-inset-left, 0px));
+      }
+      .hud-corner.top-right {
+        top: calc(8px + env(safe-area-inset-top, 0px));
+        right: calc(8px + env(safe-area-inset-right, 0px));
+      }
+      .hud-corner.bottom-left {
+        bottom: calc(8px + env(safe-area-inset-bottom, 0px));
+        left: calc(8px + env(safe-area-inset-left, 0px));
+      }
+      .hud-corner.bottom-right {
+        bottom: calc(8px + env(safe-area-inset-bottom, 0px));
+        right: calc(8px + env(safe-area-inset-right, 0px));
+      }
+      .hud-card { padding: 6px 8px; gap: 7px; border-radius: 8px; }
+      .hud-divider { height: 24px; }
+      .hud-label { font-size: 0.64rem; }
+      .hud-value { font-size: 0.94rem; }
+      .wall-box { min-width: 88px; gap: 4px; }
+      .dora-slot { min-width: 28px; min-height: 36px; }
+      .tile-sm { width: 28px; height: 36px; }
+      .tile-sm .tile-glyph-svg { width: 22px; height: 22px; }
+      .btn-hud { font-size: 0.80rem; padding: 6px 10px; }
+      .tenpai-indicator { font-size: 1.05rem; padding: 6px 14px; }
+      .bgm-slider { width: 58px; }
+      .action-popup { bottom: clamp(104px, 18vh, 165px); padding: 8px 12px; gap: 8px; }
+      .popup-btn { font-size: 0.98rem; padding: 9px 18px; }
+      .lite-river { grid-template-columns: repeat(6, 28px); }
+      .lite-hand-row { gap: 3px; }
       .dice-scene { width: 108px; height: 108px; }
       .dice-face-svg { width: 72px; height: 72px; }
       .dice-face-A { transform: rotateY(0deg) translateZ(54px); }
@@ -1143,6 +1158,20 @@
       .dice-face-D { transform: rotateY(-90deg) translateZ(54px); }
       .dice-face-E { transform: rotateX(90deg) translateZ(54px); }
       .dice-face-F { transform: rotateX(-90deg) translateZ(54px); }
+    }
+
+    @media (max-height: 500px) {
+      .hud-corner.top-left { top: 6px; left: 8px; }
+      .hud-corner.top-right { top: 6px; right: 8px; }
+      .hud-corner.bottom-left { bottom: 6px; left: 8px; }
+      .hud-corner.bottom-right { bottom: 6px; right: 8px; }
+      .hud-card { padding: 5px 9px; gap: 8px; }
+      .hud-value { font-size: 0.96rem; }
+      .dora-slot { min-width: 28px; min-height: 36px; }
+      .tile-sm { width: 28px; height: 36px; }
+      .tile-sm .tile-glyph-svg { width: 22px; height: 22px; }
+      .action-popup { bottom: 92px; padding: 6px 10px; }
+      .popup-btn { font-size: 0.94rem; padding: 7px 16px; }
     }
   </style>
 </head>

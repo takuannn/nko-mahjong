@@ -3,12 +3,9 @@
 
   /**
    * 3D Mahjong Tabletop Renderer (Three.js r149 UMD).
-   * - Serious dark matte felt tabletop with neutral spotlight so Dora color pops clearly.
+   * - Analytical frustum camera fitting for both desktop landscape and mobile portrait/landscape viewports.
+   * - Adaptive table layout per orientation so hand, discards, and bottom-right vertical kan melds never clip.
    * - Authentic Mahjong tile geometry: rounded bevelled 2-piece ExtrudeGeometry (ivory/dora front + orange back) + carved bumpMap face.
-   * - Real-mahjong single-screen layout (no wall stack, no 3D dice zone):
-   *   * Hand standing at low ~29 deg horizontal-friendly angle facing camera, blank discard slot preservation & draw drop motion.
-   *   * Discard river center-front, 6 per row.
-   *   * Kan/Kakan melds bottom-right in front, all vertical (zero 90-deg rotation).
    */
 
   const {
@@ -20,7 +17,8 @@
   const TILE_W = 1.18;
   const TILE_H = 1.60;
   const TILE_D = 0.86;
-  const STAND_TILT_X = -Math.PI * 0.34; // ~28.8 deg above table horizontal -> perpendicular to angled camera
+  const STAND_TILT_X = -Math.PI * 0.34; // ~28.8 deg above table horizontal -> faces camera cleanly
+  const CAMERA_ELEV_RAD = (50 * Math.PI) / 180;
 
   const FELT_TEXTURE_SIZE = 512;
 
@@ -57,7 +55,6 @@
     const cornerR = 0.10;
     const innerShape = createRoundedRectShape(THREE, innerW, innerH, cornerR);
 
-    // Front body covers z in [-0.155, +0.430] (~68% of total thickness)
     const frontInnerDepth = 0.585 - bevelThick * 2;
     const frontGeo = new THREE.ExtrudeGeometry(innerShape, {
       depth: frontInnerDepth,
@@ -69,7 +66,6 @@
     });
     frontGeo.translate(0, 0, (TILE_D * 0.5) - (frontInnerDepth + bevelThick));
 
-    // Back cap covers z in [-0.430, -0.155] (~32% of total thickness, traditional orange back)
     const backInnerDepth = 0.275 - bevelThick * 2;
     const backGeo = new THREE.ExtrudeGeometry(innerShape, {
       depth: backInnerDepth,
@@ -81,7 +77,6 @@
     });
     backGeo.translate(0, 0, -(TILE_D * 0.5) + bevelThick);
 
-    // Front carved glyph plate at z = +0.432 with exact [0..1] planar UVs
     const faceGeo = new THREE.ShapeGeometry(innerShape, 6);
     const pos = faceGeo.attributes.position;
     const uv = faceGeo.attributes.uv;
@@ -162,8 +157,11 @@
       this.prevDiscardCount = 0;
       this.tileFlights = [];
 
-      this.baseCamPos = { x: 0.25, y: 11.4, z: 9.6 };
-      this.baseCamTarget = { x: 0.25, y: 0.0, z: 1.35 };
+      this.isPortrait = false;
+      this.lastViewState = null;
+
+      this.baseCamPos = { x: 0.45, y: 11.4, z: 9.6 };
+      this.baseCamTarget = { x: 0.45, y: 0.0, z: 1.25 };
       this.shakeTimeLeft = 0;
 
       this.rafId = null;
@@ -202,11 +200,10 @@
       const THREE = this.THREE;
       this.scene = new THREE.Scene();
       this.scene.background = new THREE.Color(0x040b09);
-      this.scene.fog = new THREE.FogExp2(0x040b09, 0.018);
 
       const w = this.container.clientWidth || window.innerWidth;
       const h = this.container.clientHeight || window.innerHeight;
-      this.camera = new THREE.PerspectiveCamera(44, w / Math.max(1, h), 0.1, 80);
+      this.camera = new THREE.PerspectiveCamera(44, w / Math.max(1, h), 0.1, 140);
 
       this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
       this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
@@ -224,17 +221,16 @@
       this.container.innerHTML = "";
       this.container.appendChild(this.renderer.domElement);
 
-      // Neutral white lighting so ivory vs vermilion-dora distinction stays crisp and unmistakable
       const ambient = new THREE.AmbientLight(0xeef4f0, 0.56);
       this.scene.add(ambient);
 
-      const spot = new THREE.SpotLight(0xfafcff, 1.95, 42, Math.PI * 0.42, 0.62, 1.15);
-      spot.position.set(0.0, 14.5, 2.5);
-      spot.target.position.set(0.0, 0.0, 1.2);
+      const spot = new THREE.SpotLight(0xfafcff, 1.95, 50, Math.PI * 0.44, 0.62, 1.0);
+      spot.position.set(0.0, 15.5, 2.5);
+      spot.target.position.set(0.0, 0.0, 1.0);
       spot.castShadow = true;
       spot.shadow.mapSize.set(1024, 1024);
       spot.shadow.camera.near = 4;
-      spot.shadow.camera.far = 26;
+      spot.shadow.camera.far = 30;
       spot.shadow.bias = -0.0005;
       this.scene.add(spot);
       this.scene.add(spot.target);
@@ -247,7 +243,7 @@
       this.scene.add(this.tableGroup);
 
       const feltTex = createMatteFeltTexture(THREE);
-      const feltGeo = new THREE.BoxGeometry(19.2, 0.4, 14.6);
+      const feltGeo = new THREE.BoxGeometry(19.2, 0.4, 15.2);
       const feltMat = new THREE.MeshStandardMaterial({
         map: feltTex,
         roughness: 0.96,
@@ -264,10 +260,10 @@
         metalness: 0.06
       });
       const rimBars = [
-        { size: [20.4, 0.62, 0.6], pos: [0, -0.02, -7.6] },
-        { size: [20.4, 0.62, 0.6], pos: [0, -0.02, 7.6] },
-        { size: [0.6, 0.62, 14.6], pos: [-9.9, -0.02, 0] },
-        { size: [0.6, 0.62, 14.6], pos: [9.9, -0.02, 0] }
+        { size: [20.4, 0.62, 0.6], pos: [0, -0.02, -7.9] },
+        { size: [20.4, 0.62, 0.6], pos: [0, -0.02, 7.9] },
+        { size: [0.6, 0.62, 15.2], pos: [-9.9, -0.02, 0] },
+        { size: [0.6, 0.62, 15.2], pos: [9.9, -0.02, 0] }
       ];
       for (const r of rimBars) {
         const m = new THREE.Mesh(new THREE.BoxGeometry(...r.size), rimMat);
@@ -291,32 +287,60 @@
 
     _bindEvents() {
       window.addEventListener("resize", this._onResize);
+      window.addEventListener("orientationchange", this._onResize);
       const domEl = this.renderer.domElement;
       domEl.addEventListener("pointermove", this._onPointerMove);
       domEl.addEventListener("pointerdown", this._onPointerDown);
       domEl.addEventListener("pointerleave", this._onPointerLeave);
     }
 
+    /**
+     * Analytical frustum camera solver: computes exact camera distance D so the full board width
+     * and depth always fit inside both ultra-narrow mobile portrait and wide desktop viewports.
+     */
     _handleResize() {
       if (!this.renderer || !this.camera || !this.container) return;
       const w = this.container.clientWidth || window.innerWidth;
       const h = this.container.clientHeight || window.innerHeight;
       const aspect = w / Math.max(1, h);
 
-      const zoomFactor = aspect < 1.32 ? Math.min(1.92, 1.32 / Math.max(0.5, aspect)) : 1.0;
-      this.camera.fov = aspect < 1.0 ? 50 : 44;
+      const prevPortrait = this.isPortrait;
+      this.isPortrait = aspect < 1.0;
+
+      const fov = this.isPortrait ? 48 : 44;
+      this.camera.fov = fov;
       this.camera.aspect = aspect;
       this.camera.updateProjectionMatrix();
 
+      const targetX = this.isPortrait ? 0.0 : 0.45;
+      const targetZ = this.isPortrait ? 0.70 : 1.25;
+      const reqHalfW = this.isPortrait ? 6.35 : 8.45;
+      const reqHalfH = this.isPortrait ? 6.60 : 5.80;
+
+      const dirY = Math.sin(CAMERA_ELEV_RAD);
+      const dirZ = Math.cos(CAMERA_ELEV_RAD);
+      const tanHalfV = Math.tan((fov * Math.PI) / 360);
+      const tanHalfH = Math.max(0.12, tanHalfV * aspect);
+
+      const deltaHand = (5.05 - targetZ) * dirZ;
+      const distW = (reqHalfW / tanHalfH) + deltaHand;
+      const distH = reqHalfH / tanHalfV;
+      const dist = Math.max(distW, distH, 14.5);
+
+      this.baseCamTarget = { x: targetX, y: 0.0, z: targetZ };
       this.baseCamPos = {
-        x: 0.25,
-        y: 11.4 * (0.78 + 0.22 * zoomFactor),
-        z: 9.6 * zoomFactor
+        x: targetX,
+        y: dist * dirY,
+        z: targetZ + dist * dirZ
       };
       this.camera.position.set(this.baseCamPos.x, this.baseCamPos.y, this.baseCamPos.z);
       this.camera.lookAt(this.baseCamTarget.x, this.baseCamTarget.y, this.baseCamTarget.z);
 
       this.renderer.setSize(w, h);
+
+      if (prevPortrait !== this.isPortrait && this.lastViewState) {
+        this.syncState({ ...this.lastViewState, animateDrawUid: null });
+      }
     }
 
     _updatePointerNDC(clientX, clientY) {
@@ -464,6 +488,7 @@
     }
 
     syncState(viewState) {
+      this.lastViewState = viewState;
       this.interactive = Boolean(viewState.interactive);
       if (!this.interactive) {
         this.hoveredUid = null;
@@ -493,11 +518,12 @@
       const count = hand.length;
       if (count === 0) return;
 
-      const stepX = 1.24;
+      const stepX = this.isPortrait ? 1.22 : 1.24;
       const hasDrawnGap = preserveDrawnGap || (lastDrawnUid !== null && hand.some((t) => t && t.uid === lastDrawnUid));
       const gapOffset = hasDrawnGap ? TILE_W * 0.44 : 0;
       const totalSpan = (count - 1) * stepX + gapOffset;
-      const startX = -totalSpan * 0.5 - 1.15; // Shifted left to keep bottom-right kan zone wide open
+      const centerShiftX = this.isPortrait ? 0.0 : -1.15;
+      const startX = -totalSpan * 0.5 + centerShiftX;
 
       const theta = Math.abs(STAND_TILT_X);
       const baseY = (TILE_H * 0.5) * Math.cos(theta) + (TILE_D * 0.5) * Math.sin(theta);
@@ -505,7 +531,6 @@
 
       for (let i = 0; i < count; i++) {
         const tile = hand[i];
-        // Leave null slots strictly blank without shifting neighboring tiles
         if (!tile) continue;
 
         const isDora = Boolean(doraType && tile.type === doraType);
@@ -524,7 +549,6 @@
         this.handPosCache.set(tile.uid, { x: targetX, y: baseY, z: baseZ });
 
         if (animateDrawUid && tile.uid === animateDrawUid) {
-          // Draw motion: tile drops gracefully onto the right tsumo slot from above-back
           const sx = targetX + 0.55;
           const sy = baseY + 1.5;
           const sz = baseZ - 1.15;
@@ -540,7 +564,6 @@
         } else {
           const prev = prevPositions.get(tile.uid);
           if (prev && Math.abs(prev.x - targetX) > 0.02) {
-            // Smooth horizontal slide when sorting after discard
             mesh.position.set(prev.x, baseY, baseZ);
             this.tileFlights.push({
               mesh,
@@ -566,12 +589,13 @@
 
       this._clearGroup(this.discardGroup);
 
-      const scale = 0.72;
+      const scale = this.isPortrait ? 0.68 : 0.72;
       const colSpacing = TILE_W * scale * 1.07;
       const rowSpacing = TILE_H * scale * 1.07;
       const colsPerRow = 6;
-      const startX = -((colsPerRow - 1) * colSpacing) * 0.5 - 0.85;
-      const startZ = -1.25;
+      const centerShiftX = this.isPortrait ? 0.0 : -0.85;
+      const startX = -((colsPerRow - 1) * colSpacing) * 0.5 + centerShiftX;
+      const startZ = this.isPortrait ? -3.40 : -1.25;
       const flatY = (TILE_D * scale) * 0.5;
 
       for (let i = 0; i < discards.length; i++) {
@@ -609,15 +633,15 @@
       this._clearGroup(this.meldGroup);
       if (!melds || melds.length === 0) return;
 
-      const scale = 0.66;
+      const scale = this.isPortrait ? 0.62 : 0.66;
       const flatY = (TILE_D * scale) * 0.5;
       const wFlat = TILE_W * scale;
       const hFlat = TILE_H * scale;
       const gap = 0.045;
 
       // Placed prominently bottom-right in front; ALL tiles remain vertical (zero 90-deg rotation)
-      const anchorRightX = 8.25;
-      const baseZ = 4.65;
+      const anchorRightX = this.isPortrait ? 5.65 : 8.25;
+      const baseZ = this.isPortrait ? 2.95 : 4.65;
       const rowStepZ = -(hFlat * 1.14);
 
       for (let mIdx = 0; mIdx < melds.length; mIdx++) {
@@ -689,6 +713,7 @@
       this.disposed = true;
       if (this.rafId) cancelAnimationFrame(this.rafId);
       window.removeEventListener("resize", this._onResize);
+      window.removeEventListener("orientationchange", this._onResize);
       if (this.renderer && this.renderer.domElement) {
         this.renderer.domElement.removeEventListener("pointermove", this._onPointerMove);
         this.renderer.domElement.removeEventListener("pointerdown", this._onPointerDown);
