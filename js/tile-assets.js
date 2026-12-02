@@ -1,0 +1,353 @@
+((NS) => {
+  "use strict";
+
+  /**
+   * Balanced geometric kamon tile glyphs, realistic Mahjong tile palette (orange backs, carved faces),
+   * unified 2D SVG helpers (non-English labels for UI), and high-DPI 3D face + bump map textures.
+   */
+
+  const GLYPH_PATHS = {
+    A: "M 60.0 19.5 L 66.2 29.3 L 66.2 30.5 L 60.3 40.3 L 54.2 30.3 Z M 32.7 42.8 L 88.2 43.0 L 101.0 65.8 L 80.8 101.7 L 39.3 101.3 L 33.8 91.5 L 74.7 91.2 L 89.0 66.2 L 81.7 53.2 L 38.5 53.2 L 32.2 65.0 L 19.8 65.0 Z",
+    B: "M 54.2 20.8 L 66.0 20.8 L 66.0 30.7 L 88.8 30.7 L 94.2 40.0 L 94.2 41.0 L 66.0 41.0 L 66.3 50.3 L 100.0 50.3 L 105.5 60.3 L 66.3 60.3 L 66.0 69.5 L 99.8 69.5 L 94.5 79.8 L 66.0 79.8 L 66.0 99.3 L 37.3 99.3 L 20.3 69.5 L 54.2 69.5 L 54.2 60.3 L 24.8 60.7 L 14.7 59.7 L 20.3 50.3 L 54.2 50.3 L 54.2 41.0 L 26.0 41.0 L 31.8 30.7 L 54.2 30.7 Z M 38.3 79.8 L 43.2 89.0 L 54.2 89.0 L 54.2 79.8 Z",
+    C: "M 51.3 19.3 L 63.0 19.3 L 63.0 39.7 L 92.8 39.7 L 98.3 49.3 L 98.3 50.2 L 63.0 50.2 L 63.0 60.0 L 104.2 60.0 L 81.2 100.8 L 33.5 100.8 L 27.7 91.0 L 75.2 90.5 L 86.5 71.2 L 51.3 70.5 L 51.3 50.2 L 16.0 50.2 L 21.8 39.7 L 51.3 39.7 Z",
+    D: "M 64.2 18.2 L 76.3 18.5 L 55.3 55.2 L 82.8 55.5 L 62.3 91.5 L 78.3 91.5 L 91.7 68.2 L 97.7 79.2 L 84.7 102.0 L 44.3 102.0 L 65.3 65.8 L 49.3 65.0 L 28.3 100.8 L 22.5 90.0 Z",
+    E: "M 39.3 24.2 L 81.2 24.2 L 101.0 58.8 L 89.0 59.2 L 75.3 34.5 L 33.5 34.5 Z M 19.2 60.8 L 31.5 60.8 L 45.3 85.7 L 87.2 85.8 L 81.3 96.0 L 39.3 96.0 Z",
+    F: "M 82.8 20.7 L 88.5 30.2 L 88.2 32.3 L 83.3 40.3 L 94.5 40.3 L 99.7 49.3 L 99.8 50.7 L 66.0 50.7 L 66.0 59.8 L 105.5 59.8 L 83.7 98.7 L 82.8 99.5 L 76.8 89.0 L 87.8 70.2 L 66.0 70.2 L 66.0 99.3 L 37.3 99.3 L 14.7 60.2 L 54.2 59.8 L 54.2 50.7 L 20.3 50.7 L 26.0 40.3 L 54.2 40.3 L 54.2 20.8 L 66.0 20.8 L 66.0 40.3 L 82.2 40.3 L 76.8 30.3 Z M 32.7 70.2 L 43.2 89.0 L 54.2 89.0 L 54.2 70.2 Z",
+    G: "M 54.2 25.2 L 65.8 25.2 L 54.8 45.0 L 77.5 45.0 L 83.2 34.8 L 94.7 34.8 L 89.5 45.0 L 100.7 45.0 L 106.2 54.3 L 103.7 54.8 L 83.5 55.0 L 72.0 75.2 L 65.8 65.8 L 71.3 55.2 L 48.8 55.2 L 37.7 73.8 L 37.8 76.5 L 42.7 84.7 L 88.8 84.7 L 83.7 95.0 L 37.0 95.0 L 25.5 75.7 L 36.8 55.2 L 14.0 55.2 L 19.7 45.0 L 42.8 45.0 Z"
+  };
+
+  // Muted Japanese-modern matte palette (D=#735D78, F=#B38E30)
+  const TILE_COLORS = {
+    A: "#7A5C4D",
+    B: "#A84A4A",
+    C: "#4A6680",
+    D: "#735D78",
+    E: "#55755F",
+    F: "#B38E30",
+    G: "#5E4010"
+  };
+
+  // Real Japanese Mahjong tile look: matte ivory front + traditional orange back; Dora = muted vermilion-terracotta base
+  const TILE_BODY_PALETTE = {
+    normal: {
+      faceTop: "#F0ECE3",
+      faceBottom: "#E6E0D3",
+      side: "#E4DDD0",
+      back: "#D87B22"
+    },
+    dora: {
+      faceTop: "#DF9E92",
+      faceBottom: "#D18A7D",
+      side: "#C77D70",
+      back: "#B34B24"
+    },
+    gold: {
+      faceTop: "#F3E2AC",
+      faceMid: "#CFA952",
+      faceBottom: "#A87F2E",
+      side: "#B58D38",
+      back: "#9A6C1B"
+    }
+  };
+
+  function injectTileSvgDefs() {
+    if (document.getElementById("tileSvgDefs")) return;
+    const svgNS = "http://www.w3.org/2000/svg";
+    const svg = document.createElementNS(svgNS, "svg");
+    svg.id = "tileSvgDefs";
+    svg.setAttribute("aria-hidden", "true");
+    svg.style.cssText = "position:absolute;width:0;height:0;overflow:hidden;pointer-events:none;";
+
+    const defs = document.createElementNS(svgNS, "defs");
+    defs.innerHTML = `
+      <linearGradient id="glyphGradG" x1="0%" y1="0%" x2="100%" y2="100%">
+        <stop offset="0%" stop-color="#6B4B10" />
+        <stop offset="55%" stop-color="#563B0C" />
+        <stop offset="100%" stop-color="#3E2806" />
+      </linearGradient>
+      <linearGradient id="glyphGoldMetallic" x1="0%" y1="0%" x2="100%" y2="100%">
+        <stop offset="0%" stop-color="#F5E6B3" />
+        <stop offset="50%" stop-color="#C8A04B" />
+        <stop offset="100%" stop-color="#8C6824" />
+      </linearGradient>
+    `;
+    svg.appendChild(defs);
+
+    for (const [type, d] of Object.entries(GLYPH_PATHS)) {
+      const sym = document.createElementNS(svgNS, "symbol");
+      sym.id = `tile-glyph-${type}`;
+      sym.setAttribute("viewBox", "0 0 120 120");
+      const path = document.createElementNS(svgNS, "path");
+      path.setAttribute("fill-rule", "evenodd");
+      path.setAttribute("d", d);
+      if (type === "G") {
+        path.setAttribute("fill", "url(#glyphGradG)");
+        path.setAttribute("stroke", "url(#glyphGoldMetallic)");
+        path.setAttribute("stroke-width", "1.6");
+        path.setAttribute("stroke-linejoin", "miter");
+      } else {
+        path.setAttribute("fill", "currentColor");
+      }
+      sym.appendChild(path);
+      svg.appendChild(sym);
+    }
+
+    document.body.prepend(svg);
+  }
+
+  function createTileGlyphSVG(type, className = "tile-glyph-svg") {
+    const svgNS = "http://www.w3.org/2000/svg";
+    const svg = document.createElementNS(svgNS, "svg");
+    svg.setAttribute("class", className);
+    svg.setAttribute("viewBox", "0 0 120 120");
+    svg.setAttribute("aria-hidden", "true");
+    const useEl = document.createElementNS(svgNS, "use");
+    useEl.setAttribute("href", `#tile-glyph-${type}`);
+    svg.appendChild(useEl);
+    return svg;
+  }
+
+  function createTileElement(type, sizeClass = "tile-sm", extraClass = "", isDoraHighlight = false) {
+    const classes = ["tile", `tile-${type}`, sizeClass];
+    if (isDoraHighlight) classes.push("dora-tile");
+    if (extraClass) classes.push(extraClass);
+
+    const el = document.createElement("div");
+    el.className = classes.join(" ");
+    el.dataset.tileType = type;
+
+    if (type === "G") {
+      const shimmer = document.createElement("span");
+      shimmer.className = "tile-gold-shimmer";
+      el.appendChild(shimmer);
+    }
+
+    const charSpan = document.createElement("span");
+    charSpan.className = "tile-char";
+    charSpan.appendChild(createTileGlyphSVG(type));
+    el.appendChild(charSpan);
+    return el;
+  }
+
+  function createSanLabelElement(tiles, tileSizeClass = "tile-xs") {
+    const wrap = document.createElement("span");
+    wrap.className = "yaku-san-wrap";
+
+    const txt = document.createElement("span");
+    txt.className = "san-prefix-text";
+    txt.textContent = "san-";
+    wrap.appendChild(txt);
+
+    const icons = document.createElement("span");
+    icons.className = "meld-tiles";
+    for (const t of tiles) {
+      icons.appendChild(createTileElement(t, tileSizeClass, "", false));
+    }
+    wrap.appendChild(icons);
+    return wrap;
+  }
+
+  function createIsshokuLabelElement(prefixTiles, tileSizeClass = "tile-xs") {
+    const wrap = document.createElement("span");
+    wrap.className = "yaku-isshoku-wrap";
+
+    const icons = document.createElement("span");
+    icons.className = "meld-tiles";
+    for (const t of prefixTiles) {
+      icons.appendChild(createTileElement(t, tileSizeClass, "", false));
+    }
+    wrap.appendChild(icons);
+
+    const txt = document.createElement("span");
+    txt.className = "isshoku-suffix-text";
+    txt.textContent = "一色";
+    wrap.appendChild(txt);
+    return wrap;
+  }
+
+  function drawRoundedRectPath(ctx, x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.lineTo(x + w - r, y);
+    ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+    ctx.lineTo(x + w, y + h - r);
+    ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+    ctx.lineTo(x + r, y + h);
+    ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+    ctx.lineTo(x, y + r);
+    ctx.quadraticCurveTo(x, y, x + r, y);
+    ctx.closePath();
+  }
+
+  /**
+   * Carved high-DPI front face texture canvas for 3D tiles.
+   * Includes subtle rounded edge bevel and multi-pass recessed engraving shadow.
+   */
+  function createTileFaceCanvas(type, isDora = false) {
+    const w = 256;
+    const h = 340;
+    const canvas = document.createElement("canvas");
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext("2d");
+
+    const isGold = type === "G";
+    if (isGold) {
+      const grad = ctx.createLinearGradient(0, 0, w, h);
+      grad.addColorStop(0, TILE_BODY_PALETTE.gold.faceTop);
+      grad.addColorStop(0.5, TILE_BODY_PALETTE.gold.faceMid);
+      grad.addColorStop(1, TILE_BODY_PALETTE.gold.faceBottom);
+      ctx.fillStyle = grad;
+    } else if (isDora) {
+      const grad = ctx.createLinearGradient(0, 0, 0, h);
+      grad.addColorStop(0, TILE_BODY_PALETTE.dora.faceTop);
+      grad.addColorStop(1, TILE_BODY_PALETTE.dora.faceBottom);
+      ctx.fillStyle = grad;
+    } else {
+      const grad = ctx.createLinearGradient(0, 0, 0, h);
+      grad.addColorStop(0, TILE_BODY_PALETTE.normal.faceTop);
+      grad.addColorStop(1, TILE_BODY_PALETTE.normal.faceBottom);
+      ctx.fillStyle = grad;
+    }
+    ctx.fillRect(0, 0, w, h);
+
+    // Subtle rounded inset perimeter shading (smooth carved face feel)
+    drawRoundedRectPath(ctx, 12, 12, w - 24, h - 24, 18);
+    ctx.strokeStyle = isGold ? "rgba(107, 75, 16, 0.24)" : "rgba(70, 56, 46, 0.11)";
+    ctx.lineWidth = 3;
+    ctx.stroke();
+
+    const gs = w * 0.84;
+    const ox = (w - gs) * 0.5;
+    const oy = (h - gs) * 0.5;
+    const path2d = new Path2D(GLYPH_PATHS[type]);
+
+    ctx.save();
+    ctx.translate(ox, oy);
+    ctx.scale(gs / 120, gs / 120);
+
+    // 1) Lower lip catch-light (engraved bottom highlight)
+    ctx.save();
+    ctx.translate(0, 1.35);
+    ctx.fillStyle = isGold ? "rgba(255, 248, 210, 0.42)" : "rgba(255, 255, 255, 0.48)";
+    ctx.fill(path2d, "evenodd");
+    ctx.restore();
+
+    // 2) Deep upper wall shadow (simulates concave carving depth)
+    ctx.save();
+    ctx.translate(0, -1.25);
+    ctx.fillStyle = "rgba(18, 12, 10, 0.34)";
+    ctx.fill(path2d, "evenodd");
+    ctx.restore();
+
+    // 3) Carved ink fill with soft interior rim darkening
+    if (isGold) {
+      const fgGrad = ctx.createLinearGradient(0, 0, 120, 120);
+      fgGrad.addColorStop(0, "#6B4B10");
+      fgGrad.addColorStop(0.55, "#563B0C");
+      fgGrad.addColorStop(1, "#3E2806");
+      ctx.fillStyle = fgGrad;
+      ctx.fill(path2d, "evenodd");
+      const strokeGrad = ctx.createLinearGradient(0, 0, 120, 120);
+      strokeGrad.addColorStop(0, "#F5E6B3");
+      strokeGrad.addColorStop(1, "#8C6824");
+      ctx.strokeStyle = strokeGrad;
+      ctx.lineWidth = 1.4;
+      ctx.stroke(path2d);
+    } else {
+      ctx.fillStyle = TILE_COLORS[type];
+      ctx.fill(path2d, "evenodd");
+      // Subtle recessed rim outline for crisp carved depth
+      ctx.strokeStyle = "rgba(18, 12, 10, 0.22)";
+      ctx.lineWidth = 1.1;
+      ctx.stroke(path2d);
+    }
+    ctx.restore();
+
+    return canvas;
+  }
+
+  /**
+   * Grayscale height bump map (white = raised tile face, dark gray = engraved groove)
+   * so 3D lighting produces genuine physical carving relief across the face.
+   */
+  function createTileBumpCanvas(type) {
+    const w = 256;
+    const h = 340;
+    const canvas = document.createElement("canvas");
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext("2d");
+
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, w, h);
+
+    // Very soft edge bevel darkening around tile face perimeter
+    drawRoundedRectPath(ctx, 10, 10, w - 20, h - 20, 18);
+    ctx.strokeStyle = "#e6e6e6";
+    ctx.lineWidth = 4;
+    ctx.stroke();
+
+    const gs = w * 0.84;
+    const ox = (w - gs) * 0.5;
+    const oy = (h - gs) * 0.5;
+    const path2d = new Path2D(GLYPH_PATHS[type]);
+
+    ctx.save();
+    ctx.translate(ox, oy);
+    ctx.scale(gs / 120, gs / 120);
+    ctx.shadowColor = "#303030";
+    ctx.shadowBlur = 3.5;
+    ctx.fillStyle = "#242424";
+    ctx.fill(path2d, "evenodd");
+    ctx.restore();
+
+    return canvas;
+  }
+
+  function createDiceFaceCanvas(type) {
+    const size = 256;
+    const canvas = document.createElement("canvas");
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext("2d");
+
+    const grad = ctx.createLinearGradient(0, 0, size, size);
+    grad.addColorStop(0, TILE_BODY_PALETTE.normal.faceTop);
+    grad.addColorStop(1, TILE_BODY_PALETTE.normal.faceBottom);
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, size, size);
+
+    ctx.strokeStyle = "rgba(85, 76, 65, 0.24)";
+    ctx.lineWidth = 5;
+    ctx.strokeRect(12, 12, size - 24, size - 24);
+
+    const gs = size * 0.78;
+    const ox = (size - gs) * 0.5;
+    const oy = (size - gs) * 0.5;
+    const path2d = new Path2D(GLYPH_PATHS[type]);
+
+    ctx.save();
+    ctx.translate(ox, oy);
+    ctx.scale(gs / 120, gs / 120);
+    ctx.fillStyle = TILE_COLORS[type];
+    ctx.fill(path2d, "evenodd");
+    ctx.restore();
+
+    return canvas;
+  }
+
+  NS.TileAssets = {
+    GLYPH_PATHS,
+    TILE_COLORS,
+    TILE_BODY_PALETTE,
+    injectTileSvgDefs,
+    createTileGlyphSVG,
+    createTileElement,
+    createSanLabelElement,
+    createIsshokuLabelElement,
+    createTileFaceCanvas,
+    createTileBumpCanvas,
+    createDiceFaceCanvas
+  };
+})(window.NkoMahjong = window.NkoMahjong || {});

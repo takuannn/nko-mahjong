@@ -2,24 +2,19 @@
 <html lang="ja">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>麻雀ライク・ソロゲーム</title>
   <style>
     :root {
-      --bg-mat-center: #0e4a38;
-      --bg-mat-edge: #051d16;
-      --panel-bg: rgba(7, 24, 19, 0.84);
-      --panel-border: rgba(212, 175, 55, 0.28);
-      --gold: #f5c542;
-      --gold-dim: #c99d28;
-      --text-main: #f8fafc;
-      --text-muted: #94a3b8;
-      --danger: #ff3333;
-      --warn: #f59e0b;
-      --tile-ivory: #fffdf7;
-      --tile-ivory-2: #f1eadc;
-      --tile-back-edge: #d2c5ad;
+      --hud-bg: rgba(7, 15, 13, 0.50);
+      --hud-border: rgba(255, 255, 255, 0.13);
+      --gold: #d4af57;
+      --text-main: #eef2f0;
+      --text-muted: #98a8a1;
+      --danger: #dc453d;
+      --warn: #d98c2b;
       --font-jp: "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Meiryo", "Noto Sans JP", sans-serif;
+      --font-serif: "Hiragino Mincho ProN", "Yu Mincho", "MS PMincho", Georgia, serif;
       --font-display: "Impact", "Arial Black", "Segoe UI Black", sans-serif;
     }
 
@@ -32,147 +27,142 @@
     html, body {
       margin: 0;
       padding: 0;
-      min-height: 100%;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
       font-family: var(--font-jp);
       color: var(--text-main);
-      background:
-        radial-gradient(ellipse at 50% 35%, rgba(255, 255, 255, 0.05) 0%, transparent 60%),
-        repeating-linear-gradient(45deg, rgba(255, 255, 255, 0.012) 0px, rgba(255, 255, 255, 0.012) 2px, transparent 2px, transparent 6px),
-        radial-gradient(circle at 50% 42%, var(--bg-mat-center) 0%, #083226 52%, var(--bg-mat-edge) 100%);
-      overflow-x: hidden;
+      background: #040b09;
     }
 
     .app-shell {
-      min-height: 100vh;
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+    }
+
+    .stage-viewport {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+      touch-action: manipulation;
+    }
+
+    .table-vignette {
+      position: absolute;
+      inset: 0;
+      z-index: 5;
+      pointer-events: none;
+      background: radial-gradient(
+        ellipse at 50% 44%,
+        transparent 52%,
+        rgba(3, 8, 7, 0.45) 82%,
+        rgba(1, 4, 3, 0.78) 100%
+      );
+    }
+
+    /* Four-Corner Transparent / Hairline HUD (Enlarged for high legibility) */
+    .hud-corner {
+      position: fixed;
+      z-index: 30;
+      display: flex;
+      gap: 10px;
+      pointer-events: none;
+    }
+
+    .hud-corner.top-left {
+      top: 14px;
+      left: 16px;
+      flex-direction: column;
+      align-items: flex-start;
+    }
+
+    .hud-corner.top-right {
+      top: 14px;
+      right: 16px;
+      flex-direction: column;
+      align-items: flex-end;
+    }
+
+    .hud-corner.bottom-left {
+      bottom: 14px;
+      left: 16px;
+      flex-direction: column;
+      align-items: flex-start;
+    }
+
+    .hud-corner.bottom-right {
+      bottom: 14px;
+      right: 16px;
+      flex-direction: row;
+      align-items: center;
+    }
+
+    .hud-card {
+      pointer-events: auto;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      padding: 10px 16px;
+      border-radius: 10px;
+      background: var(--hud-bg);
+      border: 1px solid var(--hud-border);
+      backdrop-filter: blur(6px);
+      -webkit-backdrop-filter: blur(6px);
+    }
+
+    .hud-metric {
       display: flex;
       flex-direction: column;
-      max-width: 1120px;
-      margin: 0 auto;
-      padding: 12px 16px 18px;
-      gap: 12px;
-      position: relative;
+      gap: 2px;
     }
 
-    .app-shell.shake {
-      animation: screen-shake 0.48s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
-    }
-
-    @keyframes screen-shake {
-      0%, 100% { transform: translate3d(0, 0, 0) rotate(0deg); }
-      12% { transform: translate3d(-10px, -6px, 0) rotate(-0.8deg); }
-      25% { transform: translate3d(11px, 5px, 0) rotate(0.8deg); }
-      38% { transform: translate3d(-9px, 6px, 0) rotate(-0.6deg); }
-      52% { transform: translate3d(8px, -5px, 0) rotate(0.5deg); }
-      68% { transform: translate3d(-5px, 3px, 0) rotate(-0.3deg); }
-      84% { transform: translate3d(4px, -2px, 0) rotate(0.2deg); }
-    }
-
-    /* Header HUD */
-    .hud-bar {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-      background: linear-gradient(180deg, rgba(16, 40, 33, 0.94) 0%, rgba(8, 22, 18, 0.94) 100%);
-      border: 1px solid var(--panel-border);
-      border-radius: 14px;
-      padding: 10px 14px;
-      box-shadow: 0 10px 26px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.08);
-    }
-
-    .hud-stats {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 10px;
-    }
-
-    .stat-card {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      background: rgba(0, 0, 0, 0.28);
-      border: 1px solid rgba(255, 255, 255, 0.09);
-      border-radius: 10px;
-      padding: 6px 12px;
-      min-height: 44px;
-    }
-
-    .stat-label {
-      font-size: 0.74rem;
+    .hud-label {
+      font-size: 0.78rem;
+      letter-spacing: 0.08em;
       color: var(--text-muted);
       font-weight: 700;
-      letter-spacing: 0.04em;
     }
 
-    .stat-value {
-      font-size: 1.25rem;
-      font-weight: 900;
-      letter-spacing: 0.02em;
-      color: #fff;
+    .hud-value {
+      font-size: 1.34rem;
+      font-weight: 800;
       font-variant-numeric: tabular-nums;
+      color: var(--text-main);
     }
 
-    .stat-card.round-card .stat-value {
+    .hud-value.gold {
       color: var(--gold);
     }
 
-    .stat-card.score-card .stat-value {
-      color: #6ee7b7;
+    .hud-divider {
+      width: 1px;
+      height: 32px;
+      background: rgba(255, 255, 255, 0.12);
     }
 
-    .stat-card.dora-card {
-      border-color: rgba(245, 197, 66, 0.45);
-      background: linear-gradient(135deg, rgba(120, 83, 15, 0.35), rgba(0, 0, 0, 0.36));
-      padding: 4px 10px;
-      gap: 8px;
-    }
-
-    .dora-hud-slot {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      min-width: 34px;
-      min-height: 38px;
-    }
-
-    .wall-card {
+    .wall-box {
       flex-direction: column;
       align-items: stretch;
-      justify-content: center;
-      gap: 4px;
-      min-width: 170px;
+      gap: 6px;
+      min-width: 174px;
     }
 
-    .wall-card-top {
+    .wall-top {
       display: flex;
       align-items: baseline;
       justify-content: space-between;
-      gap: 8px;
-    }
-
-    .sd-badge {
-      display: none;
-      font-size: 0.64rem;
-      font-weight: 900;
-      padding: 1px 6px;
-      border-radius: 999px;
-      background: rgba(245, 158, 11, 0.22);
-      border: 1px solid rgba(245, 158, 11, 0.7);
-      color: #fde68a;
-      letter-spacing: 0.03em;
-      white-space: nowrap;
-    }
-
-    .sd-badge.active {
-      display: inline-block;
+      gap: 10px;
     }
 
     .wall-meter {
       width: 100%;
-      height: 6px;
-      background: rgba(255, 255, 255, 0.12);
+      height: 5px;
+      background: rgba(255, 255, 255, 0.14);
       border-radius: 999px;
       overflow: hidden;
     }
@@ -180,239 +170,297 @@
     .wall-meter-fill {
       height: 100%;
       width: 100%;
-      background: linear-gradient(90deg, #10b981, #34d399);
-      border-radius: 999px;
-      transition: width 0.25s ease, background 0.25s ease;
+      background: rgba(110, 195, 160, 0.88);
+      transition: width 0.22s ease, background 0.22s ease;
     }
 
-    .wall-card.warn {
-      border-color: rgba(245, 158, 11, 0.65);
-      background: rgba(120, 53, 15, 0.34);
+    .wall-box.warn {
+      border-color: rgba(217, 140, 43, 0.45);
     }
 
-    .wall-card.warn .stat-value {
-      color: #fbbf24;
+    .wall-box.warn .hud-value {
+      color: #f0b65a;
     }
 
-    .wall-card.warn .wall-meter-fill {
-      background: linear-gradient(90deg, #d97706, #fbbf24);
+    .wall-box.warn .wall-meter-fill {
+      background: #d98c2b;
     }
 
-    .wall-card.critical {
-      border-color: rgba(239, 68, 68, 0.9);
-      background: rgba(127, 29, 29, 0.48);
-      animation: pulse-danger 1s ease-in-out infinite;
+    .wall-box.critical {
+      border-color: rgba(220, 69, 61, 0.65);
     }
 
-    .wall-card.critical .stat-value {
-      color: #ff6b6b;
+    .wall-box.critical .hud-value {
+      color: #f4746c;
     }
 
-    .wall-card.critical .wall-meter-fill {
-      background: linear-gradient(90deg, #dc2626, #ff4d4d);
+    .wall-box.critical .wall-meter-fill {
+      background: #dc453d;
     }
 
-    @keyframes pulse-danger {
-      0%, 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.45); }
-      50% { box-shadow: 0 0 18px 2px rgba(239, 68, 68, 0.65); }
-    }
-
-    .hud-controls {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-    }
-
-    .btn-ghost {
-      appearance: none;
-      border: 1px solid rgba(255, 255, 255, 0.2);
-      background: rgba(255, 255, 255, 0.08);
-      color: #f8fafc;
-      font-family: inherit;
-      font-size: 0.88rem;
-      font-weight: 700;
-      padding: 8px 13px;
-      border-radius: 10px;
-      cursor: pointer;
-      transition: transform 0.14s ease, background 0.14s ease, border-color 0.14s ease;
+    .dora-slot {
       display: inline-flex;
       align-items: center;
-      gap: 6px;
+      justify-content: center;
+      min-width: 42px;
+      min-height: 54px;
     }
 
-    .btn-ghost:hover {
-      background: rgba(255, 255, 255, 0.16);
-      border-color: rgba(245, 197, 66, 0.6);
-      transform: translateY(-1px);
+    /* Quiet Serious Tenpai Indicator */
+    .tenpai-indicator {
+      pointer-events: none;
+      opacity: 0;
+      transform: translateY(5px);
+      transition: opacity 0.38s ease, transform 0.38s ease;
+      padding: 9px 24px;
+      border-radius: 7px;
+      background: rgba(18, 13, 10, 0.78);
+      border: 1px solid rgba(212, 175, 87, 0.56);
+      font-family: var(--font-serif);
+      font-size: 1.36rem;
+      font-weight: 700;
+      letter-spacing: 0.26em;
+      text-indent: 0.26em;
+      color: #e8cf8c;
+      box-shadow: 0 4px 18px rgba(0, 0, 0, 0.58);
     }
 
-    .btn-ghost:active {
+    .tenpai-indicator.active {
+      opacity: 1;
       transform: translateY(0);
     }
 
-    /* Main Table Area */
-    .table-grid {
-      display: grid;
-      grid-template-columns: 1.35fr 1fr;
-      gap: 12px;
-      flex: 1;
-    }
-
-    .board-panel {
-      background: var(--panel-bg);
-      border: 1px solid rgba(255, 255, 255, 0.1);
-      border-radius: 14px;
-      padding: 12px 14px;
-      box-shadow: inset 0 2px 14px rgba(0, 0, 0, 0.36);
-      display: flex;
-      flex-direction: column;
-      gap: 10px;
-    }
-
-    .panel-header {
+    .hud-btn-row {
+      pointer-events: auto;
       display: flex;
       align-items: center;
-      justify-content: space-between;
-      border-bottom: 1px solid rgba(255, 255, 255, 0.09);
-      padding-bottom: 7px;
-    }
-
-    .panel-title {
-      font-size: 0.9rem;
-      font-weight: 800;
-      letter-spacing: 0.06em;
-      color: #e2e8f0;
-      display: flex;
-      align-items: center;
-      gap: 7px;
-    }
-
-    .panel-badge {
-      font-size: 0.76rem;
-      color: var(--gold);
-      background: rgba(245, 197, 66, 0.12);
-      border: 1px solid rgba(245, 197, 66, 0.3);
-      border-radius: 999px;
-      padding: 2px 9px;
-      font-weight: 700;
-    }
-
-    /* Discard River */
-    .discard-river {
-      display: flex;
-      flex-wrap: wrap;
-      align-content: flex-start;
-      gap: 6px;
-      min-height: 150px;
-      padding: 4px 2px;
-    }
-
-    .empty-hint {
-      width: 100%;
-      min-height: 120px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      color: rgba(255, 255, 255, 0.32);
-      font-size: 0.88rem;
-      text-align: center;
-    }
-
-    /* Confirmed Melds (Furo) */
-    .melds-container {
-      display: flex;
-      flex-direction: column;
-      gap: 9px;
-      min-height: 150px;
-    }
-
-    .meld-slot {
-      background: rgba(0, 0, 0, 0.26);
-      border: 1px dashed rgba(255, 255, 255, 0.15);
-      border-radius: 11px;
-      padding: 8px 10px;
-      min-height: 62px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
       gap: 8px;
     }
 
-    .meld-slot.filled {
-      border-style: solid;
-      border-color: rgba(245, 197, 66, 0.45);
-      background: linear-gradient(90deg, rgba(245, 197, 66, 0.11), rgba(0, 0, 0, 0.3));
+    .btn-hud {
+      appearance: none;
+      border: 1px solid var(--hud-border);
+      background: var(--hud-bg);
+      color: var(--text-main);
+      font-family: inherit;
+      font-size: 0.92rem;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      padding: 9px 15px;
+      border-radius: 8px;
+      cursor: pointer;
+      backdrop-filter: blur(6px);
+      -webkit-backdrop-filter: blur(6px);
+      transition: background 0.14s ease, border-color 0.14s ease;
     }
 
-    .meld-slot.upgraded {
-      border-color: rgba(239, 68, 68, 0.65);
-      background: linear-gradient(90deg, rgba(239, 68, 68, 0.16), rgba(245, 197, 66, 0.1));
+    .btn-hud:hover:not(:disabled) {
+      background: rgba(255, 255, 255, 0.14);
+      border-color: rgba(212, 175, 87, 0.45);
     }
 
-    .meld-tiles {
+    .btn-hud:disabled {
+      opacity: 0.45;
+      cursor: default;
+    }
+
+    .audio-hud {
+      gap: 10px;
+      padding: 8px 14px;
+    }
+
+    .bgm-slider {
+      width: 96px;
+      height: 4px;
+      accent-color: var(--gold);
+      cursor: pointer;
+    }
+
+    /* Subtle Center-Top Status Notice */
+    .top-center-notice {
+      position: fixed;
+      top: 16px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 32;
+      pointer-events: none;
+      display: none;
+      padding: 8px 18px;
+      border-radius: 999px;
+      background: rgba(10, 14, 13, 0.78);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      color: #d7deda;
+      font-size: 0.92rem;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      white-space: nowrap;
+      backdrop-filter: blur(5px);
+    }
+
+    .top-center-notice.active {
+      display: block;
+    }
+
+    .top-center-notice.warn {
+      border-color: rgba(217, 140, 43, 0.55);
+      color: #f0c274;
+    }
+
+    /* Action Popup Floating Above Hand (Hidden Unless Executable) */
+    .action-popup {
+      position: fixed;
+      left: 50%;
+      bottom: clamp(132px, 21vh, 195px);
+      transform: translateX(-50%);
+      z-index: 45;
+      display: none;
+      align-items: center;
+      gap: 12px;
+      padding: 10px 16px;
+      border-radius: 11px;
+      background: rgba(7, 13, 11, 0.84);
+      border: 1px solid rgba(212, 175, 87, 0.4);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.68);
+      backdrop-filter: blur(7px);
+    }
+
+    .action-popup.open {
+      display: flex;
+      animation: popup-rise 0.16s ease-out;
+    }
+
+    @keyframes popup-rise {
+      from { opacity: 0; transform: translate(-50%, 6px); }
+      to { opacity: 1; transform: translate(-50%, 0); }
+    }
+
+    .popup-btn {
+      appearance: none;
+      border: 1px solid rgba(255, 255, 255, 0.28);
+      font-family: inherit;
+      font-size: 1.12rem;
+      font-weight: 900;
+      letter-spacing: 0.12em;
+      padding: 11px 26px;
+      border-radius: 8px;
+      cursor: pointer;
+      color: #fff;
+      transition: transform 0.12s ease, filter 0.12s ease;
+    }
+
+    .popup-btn:hover {
+      transform: translateY(-1px);
+      filter: brightness(1.08);
+    }
+
+    .popup-btn.tsumo {
+      background: linear-gradient(180deg, #a8332c 0%, #781c17 100%);
+      border-color: rgba(244, 150, 140, 0.65);
+    }
+
+    .popup-btn.kan {
+      background: linear-gradient(180deg, #9c7a2f 0%, #6d521a 100%);
+      border-color: rgba(235, 206, 132, 0.65);
+    }
+
+    .popup-skip {
+      appearance: none;
+      background: transparent;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      color: var(--text-muted);
+      font-family: inherit;
+      font-size: 0.86rem;
+      font-weight: 700;
+      padding: 8px 14px;
+      border-radius: 7px;
+      cursor: pointer;
+    }
+
+    .popup-skip:hover {
+      color: var(--text-main);
+      border-color: rgba(255, 255, 255, 0.35);
+    }
+
+    /* Kan / Kakan Choice Picker */
+    .choice-banner {
+      position: fixed;
+      left: 50%;
+      bottom: clamp(136px, 22vh, 200px);
+      transform: translateX(-50%);
+      z-index: 48;
+      display: none;
+      flex-direction: column;
+      gap: 10px;
+      width: min(580px, calc(100vw - 24px));
+      background: rgba(8, 16, 14, 0.92);
+      border: 1px solid rgba(212, 175, 87, 0.5);
+      border-radius: 10px;
+      padding: 14px 16px;
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.75);
+      backdrop-filter: blur(8px);
+    }
+
+    .choice-banner.open {
+      display: flex;
+    }
+
+    .choice-header {
       display: flex;
       align-items: center;
-      gap: 4px;
-      flex-wrap: wrap;
-    }
-
-    .meld-meta {
-      text-align: right;
-      flex-shrink: 0;
-    }
-
-    .meld-name {
-      font-size: 0.9rem;
-      font-weight: 900;
-      color: #fff;
-    }
-
-    .meld-bonus {
-      font-size: 0.75rem;
+      justify-content: space-between;
+      font-size: 0.94rem;
+      font-weight: 800;
       color: var(--gold);
-      font-weight: 700;
     }
 
-    .romaji-accent {
-      color: #ff1e1e;
-      font-weight: 900;
-      font-style: italic;
-      letter-spacing: 0.04em;
-      text-shadow:
-        -1px -1px 0 #000000,
-         1px -1px 0 #000000,
-        -1px  1px 0 #000000,
-         1px  1px 0 #000000,
-         0    1px 2px rgba(0, 0, 0, 0.9);
+    .choice-list {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
     }
 
-    /* Mahjong Tile Component (Geometric Kamon Matte & Gold) */
+    .choice-card {
+      appearance: none;
+      font-family: inherit;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      border-radius: 8px;
+      padding: 8px 12px;
+      color: var(--text-main);
+      cursor: pointer;
+      transition: border-color 0.14s ease, background 0.14s ease;
+    }
+
+    .choice-card:hover {
+      border-color: var(--gold);
+      background: rgba(212, 175, 87, 0.14);
+    }
+
+    .choice-info {
+      font-size: 0.88rem;
+      color: var(--gold);
+      font-weight: 800;
+      white-space: nowrap;
+    }
+
+    /* 2D Mahjong Tile Component */
     .tile {
       position: relative;
       display: inline-flex;
       flex-direction: column;
       align-items: center;
       justify-content: center;
-      border-radius: 9px;
-      background: linear-gradient(178deg, #F0ECE3 0%, #EAE4D7 100%);
-      border: 1.5px solid #D6CFC2;
-      box-shadow:
-        0 5px 0 #C7BFAF,
-        0 7px 14px rgba(0, 0, 0, 0.42),
-        inset 0 1px 0 rgba(255, 255, 255, 0.45);
-      color: var(--tile-color, #383A3F);
-      font-weight: 900;
-      line-height: 1;
-      flex-shrink: 0;
-    }
-
-    .tile::after {
-      content: "";
-      position: absolute;
-      inset: 3px;
       border-radius: 6px;
-      border: 1px solid rgba(115, 105, 90, 0.14);
-      pointer-events: none;
+      background: linear-gradient(178deg, #F0ECE3 0%, #E6E0D3 100%);
+      border: 1px solid #CFC7B8;
+      box-shadow:
+        0 3px 0 #D87B22,
+        0 5px 9px rgba(0, 0, 0, 0.45);
+      color: var(--tile-color, #4A4A4A);
+      flex-shrink: 0;
     }
 
     .tile-char {
@@ -427,40 +475,24 @@
       display: block;
       pointer-events: none;
       user-select: none;
-      color: var(--tile-color, #383A3F);
-      filter:
-        drop-shadow(0 1px 0 rgba(255, 255, 255, 0.6))
-        drop-shadow(0 -0.6px 0.5px rgba(20, 18, 15, 0.24));
+      color: var(--tile-color, #4A4A4A);
+      filter: drop-shadow(0 1px 0 rgba(255, 255, 255, 0.45)) drop-shadow(0 -0.6px 0.4px rgba(18, 12, 10, 0.25));
     }
 
-    /* Muted Japanese-Modern Matte Tile Color Variants */
     .tile-A { --tile-color: #7A5C4D; }
     .tile-B { --tile-color: #A84A4A; }
     .tile-C { --tile-color: #4A6680; }
-    .tile-D { --tile-color: #383A3F; }
+    .tile-D { --tile-color: #735D78; }
     .tile-E { --tile-color: #55755F; }
-    .tile-F { --tile-color: #735D78; }
+    .tile-F { --tile-color: #B38E30; }
 
-    /* Rare Tile G ('せ') Brushed Metallic Gold */
     .tile-G {
-      --tile-color: #7A5818;
-      background: linear-gradient(135deg, #F6E7B8 0%, #D9B664 45%, #B58D38 100%);
-      border: 1.5px solid #F3E2A9;
+      --tile-color: #5E4010;
+      background: linear-gradient(135deg, #F3E2AC 0%, #CFA952 48%, #A87F2E 100%);
+      border: 1px solid #E6CE8A;
       box-shadow:
-        0 5px 0 #8C6824,
-        0 7px 16px rgba(0, 0, 0, 0.48),
-        0 0 14px rgba(217, 182, 100, 0.45),
-        inset 0 1px 1px rgba(255, 252, 235, 0.65);
-    }
-
-    .tile-G::after {
-      border-color: rgba(122, 88, 24, 0.34);
-    }
-
-    .tile-G .tile-glyph-svg {
-      filter:
-        drop-shadow(0 1px 0 rgba(243, 226, 169, 0.65))
-        drop-shadow(0 1.5px 2px rgba(45, 28, 4, 0.45));
+        0 3px 0 #9A6C1B,
+        0 5px 10px rgba(0, 0, 0, 0.48);
     }
 
     .tile-gold-shimmer {
@@ -482,9 +514,7 @@
       background: linear-gradient(
         115deg,
         transparent 0%,
-        rgba(255, 250, 225, 0.08) 32%,
-        rgba(255, 252, 238, 0.48) 50%,
-        rgba(255, 250, 225, 0.08) 68%,
+        rgba(255, 250, 225, 0.38) 50%,
         transparent 100%
       );
       transform: skewX(-18deg);
@@ -492,336 +522,200 @@
     }
 
     @keyframes gold-shimmer {
-      0%, 28% { left: -85%; opacity: 0; }
-      45% { opacity: 1; }
+      0%, 30% { left: -85%; opacity: 0; }
+      48% { opacity: 1; }
       72%, 100% { left: 135%; opacity: 0; }
     }
 
-    /* Dora Tile Highlight (Crimson-Platinum Luminous Aura + DORA Mini Badge) */
+    /* Dora Tile Highlight: Base Color Change ONLY (Zero Border Glow / Badge / Blink) */
     .tile.dora-tile {
-      border: 2px solid #D9483B;
-      background: linear-gradient(178deg, #FAF6EE 0%, #F2E8D8 100%);
+      background: linear-gradient(178deg, #DF9E92 0%, #D18A7D 100%);
+      border-color: #C77D70;
       box-shadow:
-        0 5px 0 #9E342A,
-        0 0 0 2px rgba(255, 248, 235, 0.88),
-        0 0 15px rgba(220, 68, 55, 0.72);
-      animation: dora-pulse 1.9s ease-in-out infinite;
+        0 3px 0 #B34B24,
+        0 5px 9px rgba(0, 0, 0, 0.45);
     }
 
-    .tile-sm.dora-tile,
-    .tile-xs.dora-tile {
-      box-shadow:
-        0 3px 0 #9E342A,
-        0 0 0 1.5px rgba(255, 248, 235, 0.85),
-        0 0 10px rgba(220, 68, 55, 0.68);
-    }
-
-    .tile.dora-tile::after {
-      border-color: rgba(217, 72, 59, 0.42);
-    }
-
-    .dora-mini-badge {
-      position: absolute;
-      top: -8px;
-      left: -4px;
-      background: linear-gradient(135deg, #D9483B 0%, #9E2A22 100%);
-      color: #FFFDF8;
-      font-size: 0.52rem;
-      font-weight: 900;
-      padding: 1.5px 5px;
-      border-radius: 999px;
-      border: 1px solid rgba(255, 250, 240, 0.92);
-      box-shadow: 0 2px 5px rgba(0, 0, 0, 0.48);
-      letter-spacing: 0.05em;
-      line-height: 1.1;
-      z-index: 5;
-      pointer-events: none;
-    }
-
-    .tile-sm .dora-mini-badge {
-      font-size: 0.44rem;
-      padding: 1px 4px;
-      top: -6px;
-      left: -3px;
-    }
-
-    @keyframes dora-pulse {
-      0%, 100% { filter: brightness(1); }
-      50% { filter: brightness(1.05); }
-    }
-
-    /* Tile Sizes */
     .tile-sm {
-      width: 40px;
-      height: 46px;
+      width: 42px;
+      height: 54px;
       border-radius: 6px;
-      box-shadow: 0 3px 0 #C7BFAF, 0 4px 8px rgba(0, 0, 0, 0.35);
     }
 
-    .tile-sm.tile-G {
-      box-shadow: 0 3px 0 #8C6824, 0 4px 10px rgba(217, 182, 100, 0.42);
+    .tile-sm .tile-glyph-svg {
+      width: 34px;
+      height: 34px;
     }
-
-    .tile-sm .tile-glyph-img,
-    .tile-sm .tile-glyph-svg { width: 32px; height: 32px; }
 
     .tile-xs {
-      width: 32px;
-      height: 36px;
+      width: 28px;
+      height: 37px;
       border-radius: 5px;
-      box-shadow: 0 2px 0 #C7BFAF, 0 3px 5px rgba(0, 0, 0, 0.3);
+      box-shadow: 0 2px 0 #D87B22, 0 2px 4px rgba(0, 0, 0, 0.36);
+    }
+
+    .tile-xs.dora-tile {
+      box-shadow: 0 2px 0 #B34B24, 0 2px 4px rgba(0, 0, 0, 0.36);
     }
 
     .tile-xs.tile-G {
-      box-shadow: 0 2px 0 #8C6824, 0 3px 7px rgba(217, 182, 100, 0.42);
+      box-shadow: 0 2px 0 #9A6C1B, 0 2px 5px rgba(0, 0, 0, 0.4);
     }
 
-    .tile-xs .tile-glyph-img,
-    .tile-xs .tile-glyph-svg { width: 25px; height: 25px; }
-
-    /* Hand Area & Action Bar */
-    .player-zone {
-      background: linear-gradient(180deg, rgba(9, 30, 24, 0.92) 0%, rgba(4, 15, 12, 0.96) 100%);
-      border: 1px solid var(--panel-border);
-      border-radius: 16px;
-      padding: 12px 16px 16px;
-      box-shadow: 0 12px 28px rgba(0, 0, 0, 0.45);
-      display: flex;
-      flex-direction: column;
-      gap: 12px;
+    .tile-xs .tile-glyph-svg {
+      width: 22px;
+      height: 22px;
     }
 
-    .action-bar {
-      display: flex;
+    .meld-tiles {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
       flex-wrap: wrap;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
     }
 
-    .status-hint {
-      font-size: 0.92rem;
-      font-weight: 700;
-      color: #cbd5e1;
-      display: flex;
+    .yaku-san-wrap,
+    .yaku-isshoku-wrap {
+      display: inline-flex;
       align-items: center;
-      gap: 8px;
+      gap: 6px;
     }
 
-    .status-hint.highlight {
+    .san-prefix-text {
+      font-weight: 800;
+      letter-spacing: 0.04em;
       color: var(--gold);
     }
 
-    .action-buttons {
+    .isshoku-suffix-text {
+      font-weight: 800;
+      color: var(--text-main);
+    }
+
+    .ref-san-grid {
       display: flex;
       flex-wrap: wrap;
-      gap: 10px;
+      gap: 8px 12px;
+      align-items: center;
     }
 
-    .action-btn {
-      appearance: none;
-      border: 2px solid rgba(255, 255, 255, 0.14);
-      background: rgba(255, 255, 255, 0.06);
-      color: rgba(255, 255, 255, 0.35);
-      font-family: inherit;
-      font-size: 1.02rem;
-      font-weight: 900;
-      letter-spacing: 0.06em;
-      padding: 10px 22px;
-      border-radius: 12px;
-      cursor: not-allowed;
-      transition: transform 0.15s ease, box-shadow 0.2s ease, background 0.2s ease, border-color 0.2s ease;
-      position: relative;
-      overflow: hidden;
-    }
-
-    .action-btn.active {
-      cursor: pointer;
-      color: #fff;
-      transform: translateY(-1px);
-    }
-
-    .action-btn.active:hover {
-      transform: translateY(-3px) scale(1.03);
-    }
-
-    .action-btn.active:active {
-      transform: translateY(0) scale(0.99);
-    }
-
-    .action-btn.tsumo.active {
-      background: linear-gradient(135deg, #ef4444 0%, #b91c1c 100%);
-      border-color: #fecaca;
-      box-shadow: 0 0 22px rgba(239, 68, 68, 0.65), 0 4px 12px rgba(0, 0, 0, 0.45);
-      animation: btn-glow-red 1.25s ease-in-out infinite;
-    }
-
-    .action-btn.kan.active {
-      background: linear-gradient(135deg, #f59e0b 0%, #b45309 100%);
-      border-color: #fde68a;
-      box-shadow: 0 0 18px rgba(245, 158, 11, 0.55), 0 4px 12px rgba(0, 0, 0, 0.45);
-    }
-
-    @keyframes btn-glow-red {
-      0%, 100% { box-shadow: 0 0 18px rgba(239, 68, 68, 0.65), 0 4px 12px rgba(0, 0, 0, 0.45); }
-      50% { box-shadow: 0 0 30px rgba(255, 70, 70, 0.95), 0 4px 16px rgba(0, 0, 0, 0.55); }
-    }
-
-    .hand-row {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: flex-end;
+    /* 2D Center Popup NKO DICE Overlay (Serious Dark Matte Theme) */
+    .dice-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 220;
+      display: none;
+      flex-direction: column;
+      align-items: center;
       justify-content: center;
-      gap: 9px;
-      min-height: 108px;
-      padding: 12px 6px 6px;
-    }
-
-    .hand-tile {
-      width: 72px;
-      height: 84px;
+      gap: 20px;
+      padding: 20px;
+      background: radial-gradient(circle at center, rgba(11, 24, 20, 0.72) 0%, rgba(2, 6, 5, 0.86) 76%);
+      backdrop-filter: blur(5px);
+      -webkit-backdrop-filter: blur(5px);
       cursor: pointer;
-      transition: transform 0.14s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.14s ease, filter 0.14s ease;
     }
 
-    .hand-tile .tile-glyph-img,
-    .hand-tile .tile-glyph-svg {
-      width: 58px;
-      height: 58px;
+    .dice-overlay.active {
+      display: flex;
+      animation: dice-fade-in 0.16s ease-out;
     }
 
-    .hand-tile:hover {
-      transform: translateY(-11px);
+    @keyframes dice-fade-in {
+      from { opacity: 0; }
+      to { opacity: 1; }
+    }
+
+    .dice-banner-title {
+      font-family: var(--font-serif);
+      font-size: clamp(1.5rem, 3.8vw, 2.2rem);
+      font-weight: 700;
+      letter-spacing: 0.22em;
+      text-indent: 0.22em;
+      color: #e8cf8c;
+      text-shadow: 0 3px 12px rgba(0, 0, 0, 0.85);
+      text-align: center;
+    }
+
+    .dice-overlay.mode-rinshan .dice-banner-title {
+      color: #df7a68;
+    }
+
+    .dice-subtitle {
+      font-size: 0.94rem;
+      font-weight: 700;
+      color: var(--text-muted);
+      margin-top: -12px;
+      letter-spacing: 0.08em;
+    }
+
+    .dice-scene {
+      width: 132px;
+      height: 132px;
+      perspective: 760px;
+      margin: 12px 0;
+      transition: transform 0.22s ease, filter 0.22s ease;
+    }
+
+    .dice-overlay.landed .dice-scene {
+      transform: scale(1.08);
+      filter: drop-shadow(0 12px 26px rgba(0, 0, 0, 0.75));
+    }
+
+    .dice-cube {
+      width: 100%;
+      height: 100%;
+      position: relative;
+      transform-style: preserve-3d;
+      will-change: transform;
+    }
+
+    .dice-face {
+      position: absolute;
+      inset: 0;
+      border-radius: 20px;
+      background: linear-gradient(168deg, #F0ECE3 0%, #E6E0D3 100%);
+      border: 3px solid #CFC7B8;
       box-shadow:
-        0 8px 0 #C7BFAF,
-        0 16px 24px rgba(0, 0, 0, 0.56),
-        0 0 0 2px rgba(245, 197, 66, 0.78);
-      z-index: 4;
+        inset 0 0 14px rgba(90, 75, 60, 0.16),
+        0 6px 18px rgba(0, 0, 0, 0.42);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      backface-visibility: hidden;
     }
 
-    .hand-tile.tile-G:hover {
-      box-shadow:
-        0 8px 0 #8C6824,
-        0 16px 24px rgba(0, 0, 0, 0.56),
-        0 0 18px rgba(243, 226, 169, 0.85);
-    }
-
-    .hand-tile:active {
-      transform: translateY(-4px);
-    }
-
-    .hand-tile.disabled {
-      cursor: default;
-      opacity: 0.72;
+    .dice-face::after {
+      content: "";
+      position: absolute;
+      inset: 8px;
+      border-radius: 13px;
+      border: 1.5px solid rgba(70, 56, 46, 0.16);
       pointer-events: none;
     }
 
-    .hand-tile.drawn {
-      margin-left: 14px;
-      box-shadow:
-        0 5px 0 #C7BFAF,
-        0 8px 18px rgba(245, 197, 66, 0.45),
-        0 0 0 2.5px var(--gold);
+    .dice-face-svg {
+      width: 88px;
+      height: 88px;
+      pointer-events: none;
+      color: var(--tile-color, #4A4A4A);
+      filter: drop-shadow(0 1px 0 rgba(255, 255, 255, 0.5)) drop-shadow(0 -0.8px 0.6px rgba(18, 12, 10, 0.28));
     }
 
-    .hand-tile.tile-G.drawn {
-      box-shadow:
-        0 5px 0 #8C6824,
-        0 8px 20px rgba(243, 226, 169, 0.75),
-        0 0 0 2.5px #fff;
+    .dice-face-A { transform: rotateY(0deg) translateZ(66px); }
+    .dice-face-B { transform: rotateY(90deg) translateZ(66px); }
+    .dice-face-C { transform: rotateY(180deg) translateZ(66px); }
+    .dice-face-D { transform: rotateY(-90deg) translateZ(66px); }
+    .dice-face-E { transform: rotateX(90deg) translateZ(66px); }
+    .dice-face-F { transform: rotateX(-90deg) translateZ(66px); }
+
+    .dice-skip-hint {
+      font-size: 0.84rem;
+      color: rgba(255, 255, 255, 0.56);
+      letter-spacing: 0.08em;
     }
 
-    .hand-tile.dora-tile.drawn {
-      box-shadow:
-        0 5px 0 #9E342A,
-        0 0 0 2.5px #FFF8EB,
-        0 0 18px rgba(220, 68, 55, 0.82);
-    }
-
-    .drawn-pill {
-      position: absolute;
-      top: -11px;
-      right: -5px;
-      background: linear-gradient(135deg, #f59e0b, #ef4444);
-      color: #fff;
-      font-size: 0.62rem;
-      font-weight: 900;
-      padding: 2px 6px;
-      border-radius: 999px;
-      border: 1px solid #fff;
-      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
-      z-index: 5;
-      letter-spacing: 0.04em;
-    }
-
-    /* Kan / Kakan Choice Picker */
-    .choice-banner {
-      display: none;
-      flex-direction: column;
-      gap: 10px;
-      background: rgba(12, 20, 32, 0.94);
-      border: 1.5px solid rgba(245, 197, 66, 0.65);
-      border-radius: 12px;
-      padding: 12px 14px;
-      box-shadow: 0 10px 26px rgba(0, 0, 0, 0.5);
-    }
-
-    .choice-banner.open {
-      display: flex;
-    }
-
-    .choice-header {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      font-size: 0.92rem;
-      font-weight: 800;
-      color: var(--gold);
-    }
-
-    .choice-list {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 10px;
-    }
-
-    .choice-card {
-      appearance: none;
-      font-family: inherit;
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      background: rgba(255, 255, 255, 0.07);
-      border: 1px solid rgba(255, 255, 255, 0.22);
-      border-radius: 10px;
-      padding: 8px 12px;
-      color: #fff;
-      cursor: pointer;
-      transition: transform 0.14s ease, border-color 0.14s ease, background 0.14s ease;
-    }
-
-    .choice-card:hover {
-      transform: translateY(-2px);
-      border-color: var(--gold);
-      background: rgba(245, 197, 66, 0.14);
-    }
-
-    .choice-info {
-      text-align: left;
-    }
-
-    .choice-info strong {
-      display: block;
-      font-size: 0.98rem;
-    }
-
-    .choice-info span {
-      font-size: 0.78rem;
-      color: var(--gold);
-      font-weight: 700;
-    }
-
-    /* Cut-in Overlay (High Impact) */
+    /* Cut-in Overlay (High Impact English Cut-in Only) */
     .cutin-overlay {
       position: fixed;
       inset: 0;
@@ -831,7 +725,7 @@
       align-items: center;
       justify-content: center;
       overflow: hidden;
-      background: radial-gradient(circle at center, rgba(160, 0, 0, 0.24) 0%, rgba(0, 0, 0, 0.72) 70%);
+      background: radial-gradient(circle at center, rgba(140, 0, 0, 0.24) 0%, rgba(0, 0, 0, 0.72) 70%);
     }
 
     .cutin-overlay.active {
@@ -866,7 +760,6 @@
         inset 0 0 36px rgba(255, 30, 30, 0.28);
       transform: rotate(-4.5deg) skewX(-8deg);
       display: flex;
-      flex-direction: column;
       align-items: center;
       justify-content: center;
       text-align: center;
@@ -877,30 +770,16 @@
     }
 
     @keyframes cutin-band-motion {
-      0% {
-        opacity: 0;
-        transform: rotate(-4.5deg) skewX(-8deg) translateX(-45vw) scaleY(0.25);
-      }
-      14% {
-        opacity: 1;
-        transform: rotate(-4.5deg) skewX(-8deg) translateX(0) scaleY(1.08);
-      }
-      22% {
-        transform: rotate(-4.5deg) skewX(-8deg) translateX(0) scaleY(1);
-      }
-      78% {
-        opacity: 1;
-        transform: rotate(-4.5deg) skewX(-8deg) translateX(0) scale(1.03);
-      }
-      100% {
-        opacity: 0;
-        transform: rotate(-4.5deg) skewX(-8deg) translateX(28vw) scaleY(0.75);
-      }
+      0% { opacity: 0; transform: rotate(-4.5deg) skewX(-8deg) translateX(-45vw) scaleY(0.25); }
+      14% { opacity: 1; transform: rotate(-4.5deg) skewX(-8deg) translateX(0) scaleY(1.08); }
+      22% { transform: rotate(-4.5deg) skewX(-8deg) translateX(0) scaleY(1); }
+      78% { opacity: 1; transform: rotate(-4.5deg) skewX(-8deg) translateX(0) scale(1.03); }
+      100% { opacity: 0; transform: rotate(-4.5deg) skewX(-8deg) translateX(28vw) scaleY(0.75); }
     }
 
     .cutin-romaji {
       font-family: var(--font-display);
-      font-size: clamp(3.3rem, 9.8vw, 7.2rem);
+      font-size: clamp(3.2rem, 9.6vw, 7rem);
       font-weight: 900;
       font-style: italic;
       line-height: 1;
@@ -915,16 +794,6 @@
         0 8px 18px rgba(0, 0, 0, 0.95);
     }
 
-    .cutin-kanji {
-      color: #ffffff;
-      font-style: normal;
-      margin-right: 0.06em;
-      -webkit-text-stroke: 2px #111827;
-      text-shadow:
-        0 0 16px rgba(245, 197, 66, 0.9),
-        0 6px 16px rgba(0, 0, 0, 0.95);
-    }
-
     .cutin-overlay.active .cutin-romaji {
       animation: cutin-text-zoom 1.38s cubic-bezier(0.12, 0.92, 0.22, 1) forwards;
     }
@@ -937,190 +806,34 @@
       100% { transform: scale(1.22); opacity: 0; }
     }
 
-    .cutin-overlay.tenho {
-      background: radial-gradient(circle at center, rgba(245, 197, 66, 0.34) 0%, rgba(0, 0, 0, 0.8) 72%);
-    }
-
     .cutin-overlay.tenho .cutin-band {
       border-top-color: #f5c542;
       border-bottom-color: #f5c542;
-      box-shadow:
-        0 0 48px rgba(245, 197, 66, 0.85),
-        inset 0 0 40px rgba(245, 197, 66, 0.35);
     }
 
     .cutin-overlay.tenho .cutin-romaji {
       color: #fde047;
-      -webkit-text-stroke: 2.5px #ffffff;
-      text-shadow:
-        0 0 12px #ffffff,
-        0 0 26px #f59e0b,
-        0 0 54px #ea580c,
-        0 8px 18px rgba(0, 0, 0, 0.95);
-    }
-
-    .cutin-overlay.secret {
-      background: radial-gradient(circle at center, rgba(6, 182, 212, 0.36) 0%, rgba(0, 0, 0, 0.84) 72%);
+      text-shadow: 0 0 12px #ffffff, 0 0 26px #f59e0b, 0 8px 18px rgba(0, 0, 0, 0.95);
     }
 
     .cutin-overlay.secret .cutin-band {
       border-top-color: #22d3ee;
       border-bottom-color: #f5c542;
-      box-shadow:
-        0 0 52px rgba(34, 211, 238, 0.85),
-        inset 0 0 44px rgba(245, 197, 66, 0.35);
     }
 
     .cutin-overlay.secret .cutin-romaji {
       color: #22d3ee;
-      -webkit-text-stroke: 2.5px #ffffff;
-      text-shadow:
-        0 0 12px #ffffff,
-        0 0 28px #22d3ee,
-        0 0 56px #f5c542,
-        0 8px 18px rgba(0, 0, 0, 0.95);
-    }
-
-    .cutin-overlay.yakuman {
-      background: radial-gradient(circle at center, rgba(220, 38, 38, 0.4) 0%, rgba(245, 197, 66, 0.22) 38%, rgba(0, 0, 0, 0.86) 76%);
+      text-shadow: 0 0 12px #ffffff, 0 0 28px #22d3ee, 0 8px 18px rgba(0, 0, 0, 0.95);
     }
 
     .cutin-overlay.yakuman .cutin-band {
       border-top-color: #f5c542;
       border-bottom-color: #ff2a2a;
-      box-shadow:
-        0 0 56px rgba(245, 197, 66, 0.9),
-        inset 0 0 44px rgba(255, 30, 30, 0.42);
     }
 
     .cutin-overlay.yakuman .cutin-romaji {
       color: #fde047;
-      -webkit-text-stroke: 2.5px #ffffff;
-      text-shadow:
-        0 0 12px #ffffff,
-        0 0 28px #ff1e1e,
-        0 0 58px #f59e0b,
-        0 8px 18px rgba(0, 0, 0, 0.95);
-    }
-
-    /* NKO DICE 3D Overlay */
-    .dice-overlay {
-      position: fixed;
-      inset: 0;
-      z-index: 220;
-      display: none;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      gap: 18px;
-      padding: 20px;
-      background: radial-gradient(circle at center, rgba(16, 48, 38, 0.82) 0%, rgba(2, 8, 12, 0.88) 72%);
-      backdrop-filter: blur(5px);
-      cursor: pointer;
-    }
-
-    .dice-overlay.active {
-      display: flex;
-      animation: dice-fade-in 0.16s ease-out;
-    }
-
-    @keyframes dice-fade-in {
-      from { opacity: 0; }
-      to { opacity: 1; }
-    }
-
-    .dice-banner-title {
-      font-family: var(--font-display);
-      font-size: clamp(1.5rem, 4.8vw, 2.5rem);
-      font-weight: 900;
-      font-style: italic;
-      letter-spacing: 0.1em;
-      color: var(--gold);
-      text-shadow: 0 0 18px rgba(245, 197, 66, 0.65), 0 4px 12px rgba(0, 0, 0, 0.9);
-      text-align: center;
-    }
-
-    .dice-overlay.mode-rinshan .dice-banner-title {
-      color: #ff5533;
-      text-shadow: 0 0 18px rgba(255, 68, 34, 0.75), 0 4px 12px rgba(0, 0, 0, 0.9);
-    }
-
-    .dice-subtitle {
-      font-size: 0.92rem;
-      font-weight: 800;
-      color: #e2e8f0;
-      margin-top: -10px;
-      letter-spacing: 0.06em;
-    }
-
-    .dice-scene {
-      width: 128px;
-      height: 128px;
-      perspective: 760px;
-      margin: 10px 0;
-      transition: transform 0.22s ease, filter 0.22s ease;
-    }
-
-    .dice-overlay.landed .dice-scene {
-      transform: scale(1.1);
-      filter: drop-shadow(0 0 28px rgba(245, 197, 66, 0.9));
-    }
-
-    .dice-cube {
-      width: 100%;
-      height: 100%;
-      position: relative;
-      transform-style: preserve-3d;
-      will-change: transform;
-    }
-
-    .dice-face {
-      position: absolute;
-      inset: 0;
-      border-radius: 18px;
-      background: linear-gradient(168deg, #F0ECE3 0%, #EAE4D7 100%);
-      border: 3px solid #D6CFC2;
-      box-shadow:
-        inset 0 0 14px rgba(115, 105, 90, 0.14),
-        0 4px 16px rgba(0, 0, 0, 0.35);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      backface-visibility: hidden;
-    }
-
-    .dice-face::after {
-      content: "";
-      position: absolute;
-      inset: 7px;
-      border-radius: 12px;
-      border: 2px solid var(--face-accent, rgba(115, 105, 90, 0.2));
-      pointer-events: none;
-    }
-
-    .dice-face img,
-    .dice-face .dice-face-svg {
-      width: 86px;
-      height: 86px;
-      object-fit: contain;
-      pointer-events: none;
-      color: var(--tile-color, #383A3F);
-      filter:
-        drop-shadow(0 1px 0 rgba(255, 255, 255, 0.6))
-        drop-shadow(0 -0.8px 0.8px rgba(20, 18, 15, 0.25));
-    }
-
-    .dice-face-A { --face-accent: rgba(122, 92, 77, 0.38); transform: rotateY(0deg) translateZ(64px); }
-    .dice-face-B { --face-accent: rgba(168, 74, 74, 0.38); transform: rotateY(90deg) translateZ(64px); }
-    .dice-face-C { --face-accent: rgba(74, 102, 128, 0.38); transform: rotateY(180deg) translateZ(64px); }
-    .dice-face-D { --face-accent: rgba(56, 58, 63, 0.38); transform: rotateY(-90deg) translateZ(64px); }
-    .dice-face-E { --face-accent: rgba(85, 117, 95, 0.38); transform: rotateX(90deg) translateZ(64px); }
-    .dice-face-F { --face-accent: rgba(115, 93, 120, 0.38); transform: rotateX(-90deg) translateZ(64px); }
-
-    .dice-skip-hint {
-      font-size: 0.78rem;
-      color: rgba(255, 255, 255, 0.62);
-      letter-spacing: 0.06em;
+      text-shadow: 0 0 12px #ffffff, 0 0 28px #ff1e1e, 0 8px 18px rgba(0, 0, 0, 0.95);
     }
 
     /* Modals */
@@ -1128,8 +841,8 @@
       position: fixed;
       inset: 0;
       z-index: 150;
-      background: rgba(2, 8, 12, 0.78);
-      backdrop-filter: blur(4px);
+      background: rgba(2, 6, 5, 0.78);
+      backdrop-filter: blur(5px);
       display: none;
       align-items: center;
       justify-content: center;
@@ -1144,11 +857,11 @@
       width: min(680px, 100%);
       max-height: 90vh;
       overflow-y: auto;
-      background: linear-gradient(180deg, #102520 0%, #091512 100%);
-      border: 1.5px solid rgba(245, 197, 66, 0.48);
-      border-radius: 18px;
+      background: linear-gradient(180deg, #0c1915 0%, #070e0c 100%);
+      border: 1px solid rgba(212, 175, 87, 0.36);
+      border-radius: 12px;
       padding: 20px 22px;
-      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.7);
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.78);
       display: flex;
       flex-direction: column;
       gap: 14px;
@@ -1156,8 +869,8 @@
 
     .modal-title {
       margin: 0;
-      font-size: 1.45rem;
-      font-weight: 900;
+      font-size: 1.32rem;
+      font-weight: 800;
       color: var(--gold);
       display: flex;
       align-items: center;
@@ -1166,13 +879,13 @@
     }
 
     .modal-title.gameover-title {
-      color: #ff6b6b;
+      color: #e56b64;
     }
 
     .result-melds {
       display: flex;
       flex-direction: column;
-      gap: 8px;
+      gap: 7px;
     }
 
     .result-row {
@@ -1180,50 +893,39 @@
       align-items: center;
       justify-content: space-between;
       gap: 10px;
-      background: rgba(0, 0, 0, 0.3);
-      border: 1px solid rgba(255, 255, 255, 0.1);
-      border-radius: 10px;
+      background: rgba(0, 0, 0, 0.32);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 8px;
       padding: 8px 12px;
     }
 
     .result-row-left {
       display: flex;
       align-items: center;
-      gap: 10px;
+      gap: 8px;
       flex-wrap: wrap;
     }
 
     .result-row-right {
       text-align: right;
       font-weight: 800;
-      font-size: 0.92rem;
-      color: #6ee7b7;
+      font-size: 0.94rem;
+      color: #7cd4ae;
       white-space: nowrap;
     }
 
-    .bonus-tag {
-      display: inline-block;
-      background: rgba(239, 68, 68, 0.2);
-      border: 1px solid rgba(239, 68, 68, 0.55);
-      color: #fca5a5;
-      border-radius: 999px;
-      padding: 2px 9px;
-      font-size: 0.78rem;
-      font-weight: 800;
-    }
-
     .summary-box {
-      background: rgba(245, 197, 66, 0.1);
-      border: 1px solid rgba(245, 197, 66, 0.36);
-      border-radius: 12px;
+      background: rgba(212, 175, 87, 0.07);
+      border: 1px solid rgba(212, 175, 87, 0.28);
+      border-radius: 10px;
       padding: 12px 14px;
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
       gap: 10px;
     }
 
     .summary-item .label {
-      font-size: 0.76rem;
+      font-size: 0.78rem;
       color: var(--text-muted);
       font-weight: 700;
     }
@@ -1231,7 +933,7 @@
     .summary-item .val {
       font-size: 1.24rem;
       font-weight: 900;
-      color: #fff;
+      color: var(--text-main);
     }
 
     .summary-item .val.accent {
@@ -1240,42 +942,38 @@
 
     .wall-calc {
       font-size: 0.88rem;
-      color: #cbd5e1;
+      color: #cbd5d0;
       background: rgba(0, 0, 0, 0.28);
-      border-radius: 10px;
-      padding: 9px 12px;
-      line-height: 1.5;
+      border-radius: 8px;
+      padding: 10px 12px;
+      line-height: 1.55;
     }
 
     .btn-primary {
       appearance: none;
-      border: none;
-      background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
-      color: #111827;
+      border: 1px solid rgba(240, 210, 140, 0.4);
+      background: linear-gradient(180deg, #b88b32 0%, #8a641c 100%);
+      color: #fffdf7;
       font-family: inherit;
-      font-size: 1.05rem;
-      font-weight: 900;
+      font-size: 1.04rem;
+      font-weight: 800;
       padding: 12px 22px;
-      border-radius: 12px;
+      border-radius: 8px;
       cursor: pointer;
-      box-shadow: 0 8px 20px rgba(245, 158, 11, 0.35);
-      transition: transform 0.14s ease, filter 0.14s ease;
     }
 
     .btn-primary:hover {
-      transform: translateY(-2px);
-      filter: brightness(1.06);
+      filter: brightness(1.08);
     }
 
     .btn-primary.retry {
-      background: linear-gradient(135deg, #ef4444 0%, #dc2626 100%);
-      color: #fff;
-      box-shadow: 0 8px 20px rgba(239, 68, 68, 0.35);
+      border-color: rgba(244, 150, 140, 0.45);
+      background: linear-gradient(180deg, #a8332c 0%, #781c17 100%);
     }
 
     /* Yaku Reference Tables */
     .ref-section h3 {
-      margin: 8px 0 6px;
+      margin: 6px 0;
       font-size: 0.96rem;
       color: var(--gold);
       border-left: 3px solid var(--gold);
@@ -1285,14 +983,15 @@
     .ref-table {
       width: 100%;
       border-collapse: collapse;
-      font-size: 0.84rem;
-      margin-bottom: 8px;
+      font-size: 0.86rem;
+      margin-bottom: 6px;
     }
 
     .ref-table th, .ref-table td {
-      border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.09);
       padding: 6px 8px;
       text-align: left;
+      vertical-align: middle;
     }
 
     .ref-table th {
@@ -1308,41 +1007,136 @@
       margin: 4px 0 0;
     }
 
-    @media (max-width: 780px) {
-      .table-grid {
-        grid-template-columns: 1fr;
-      }
+    /* Lightweight Pseudo-3D Fallback Stage Styles */
+    .lite-stage {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      perspective: 1100px;
+      background: radial-gradient(circle at 50% 42%, #133128 0%, #091a15 58%, #040b09 100%);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-end;
+      padding-bottom: 14px;
+    }
 
-      .hand-tile {
-        width: 56px;
-        height: 66px;
-      }
+    .lite-table-plane {
+      position: relative;
+      width: min(860px, 94vw);
+      height: 58vh;
+      transform: rotateX(26deg);
+      transform-style: preserve-3d;
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 12px;
+      padding: 18px;
+      align-items: end;
+    }
 
-      .hand-tile .tile-glyph-img,
-      .hand-tile .tile-glyph-svg {
-        width: 46px;
-        height: 46px;
-      }
+    .lite-mid-row {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+    }
 
-      .hand-tile.drawn {
-        margin-left: 8px;
-      }
+    .lite-river {
+      display: grid;
+      grid-template-columns: repeat(6, 42px);
+      gap: 4px;
+    }
 
-      .wall-card {
-        min-width: 140px;
-      }
+    .lite-melds {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      align-items: flex-end;
+      justify-content: flex-end;
+    }
 
-      .dice-scene {
-        width: 108px;
-        height: 108px;
-      }
+    .lite-meld-group {
+      display: flex;
+      gap: 3px;
+      align-items: center;
+    }
 
-      .dice-face img,
-      .dice-face .dice-face-svg {
-        width: 72px;
-        height: 72px;
-      }
+    .lite-hand-dock {
+      width: 100%;
+      display: flex;
+      justify-content: center;
+      padding: 6px 12px;
+      z-index: 12;
+    }
 
+    .lite-hand-row {
+      display: flex;
+      align-items: flex-end;
+      gap: 6px;
+    }
+
+    .hand-tile {
+      width: 60px;
+      height: 80px;
+      cursor: pointer;
+      transition: transform 0.14s ease;
+    }
+
+    .hand-tile .tile-glyph-svg {
+      width: 48px;
+      height: 48px;
+    }
+
+    .hand-tile:hover,
+    .hand-tile.selected {
+      transform: translateY(-12px);
+    }
+
+    .hand-tile-blank {
+      width: 60px;
+      height: 80px;
+      flex-shrink: 0;
+      pointer-events: none;
+    }
+
+    .hand-tile.drawn,
+    .hand-tile-blank.drawn {
+      margin-left: 18px;
+    }
+
+    .hand-tile.draw-in {
+      animation: lite-draw-drop 0.22s cubic-bezier(0.18, 0.85, 0.25, 1);
+    }
+
+    @keyframes lite-draw-drop {
+      from { transform: translate(12px, -28px); opacity: 0.35; }
+      to { transform: translate(0, 0); opacity: 1; }
+    }
+
+    .hand-tile.disabled {
+      pointer-events: none;
+      opacity: 0.72;
+    }
+
+    @media (max-width: 640px) {
+      .hud-corner.top-left { top: 8px; left: 8px; }
+      .hud-corner.top-right { top: 8px; right: 8px; }
+      .hud-corner.bottom-left { bottom: 8px; left: 8px; }
+      .hud-corner.bottom-right { bottom: 8px; right: 8px; }
+      .hud-card { padding: 7px 10px; gap: 9px; }
+      .hud-label { font-size: 0.68rem; }
+      .hud-value { font-size: 1.06rem; }
+      .wall-box { min-width: 120px; }
+      .dora-slot { min-width: 34px; min-height: 44px; }
+      .tile-sm { width: 34px; height: 44px; }
+      .tile-sm .tile-glyph-svg { width: 28px; height: 28px; }
+      .btn-hud { font-size: 0.82rem; padding: 7px 11px; }
+      .tenpai-indicator { font-size: 1.12rem; padding: 7px 16px; }
+      .bgm-slider { width: 62px; }
+      .hand-tile, .hand-tile-blank { width: 40px; height: 54px; }
+      .hand-tile .tile-glyph-svg { width: 32px; height: 32px; }
+      .hand-tile.drawn, .hand-tile-blank.drawn { margin-left: 10px; }
+      .dice-scene { width: 108px; height: 108px; }
+      .dice-face-svg { width: 72px; height: 72px; }
       .dice-face-A { transform: rotateY(0deg) translateZ(54px); }
       .dice-face-B { transform: rotateY(90deg) translateZ(54px); }
       .dice-face-C { transform: rotateY(180deg) translateZ(54px); }
@@ -1353,126 +1147,85 @@
   </style>
 </head>
 <body>
-  <!-- Unified Geometric Kamon Tile SVG Sprite -->
-  <svg id="tileSvgDefs" aria-hidden="true" style="position:absolute;width:0;height:0;overflow:hidden;">
-    <defs>
-      <linearGradient id="glyphGradG" x1="0%" y1="0%" x2="100%" y2="100%">
-        <stop offset="0%" stop-color="#7A5818" />
-        <stop offset="55%" stop-color="#5E4010" />
-        <stop offset="100%" stop-color="#4A330B" />
-      </linearGradient>
-      <linearGradient id="glyphGoldMetallic" x1="0%" y1="0%" x2="100%" y2="100%">
-        <stop offset="0%" stop-color="#F3E2A9" />
-        <stop offset="50%" stop-color="#C8A04B" />
-        <stop offset="100%" stop-color="#8C6824" />
-      </linearGradient>
-    </defs>
-    <symbol id="tile-glyph-A" viewBox="0 0 120 120">
-      <path fill="currentColor" fill-rule="evenodd" d="M 60.0 22.7 L 66.1 32.8 L 66.1 34.2 L 60.4 44.0 L 84.9 44.0 L 96.8 64.9 L 78.7 97.3 L 41.6 97.3 L 35.5 86.8 L 72.2 86.5 L 84.5 65.6 L 78.4 54.8 L 41.6 54.8 L 35.9 65.2 L 23.2 65.2 L 35.5 44.0 L 60.0 44.0 L 53.9 33.9 Z" />
-    </symbol>
-    <symbol id="tile-glyph-B" viewBox="0 0 120 120">
-      <path fill="currentColor" fill-rule="evenodd" d="M 53.9 17.5 L 66.1 17.5 L 66.1 28.3 L 91.0 28.3 L 96.8 38.4 L 96.8 39.1 L 66.1 39.1 L 66.5 49.6 L 103.2 49.6 L 109.0 60.0 L 66.5 60.0 L 66.1 70.4 L 102.9 70.4 L 97.1 81.3 L 66.1 81.3 L 66.1 102.5 L 35.5 102.5 L 17.1 70.4 L 53.9 70.4 L 53.9 60.0 L 23.2 60.4 L 11.0 59.6 L 17.1 49.6 L 53.9 49.6 L 53.9 39.1 L 23.2 39.1 L 29.4 28.3 L 53.9 28.3 Z M 35.9 81.3 L 41.6 91.7 L 53.9 91.7 L 53.9 81.3 Z" />
-    </symbol>
-    <symbol id="tile-glyph-C" viewBox="0 0 120 120">
-      <path fill="currentColor" fill-rule="evenodd" d="M 50.8 17.5 L 63.1 17.5 L 63.1 38.7 L 94.0 38.7 L 99.8 48.8 L 99.8 49.6 L 63.1 49.6 L 63.1 60.0 L 105.9 60.0 L 81.8 102.5 L 32.4 102.5 L 26.3 92.1 L 75.7 91.7 L 87.6 71.2 L 50.8 70.8 L 50.8 49.6 L 14.1 49.6 L 20.2 38.7 L 50.8 38.7 Z" />
-    </symbol>
-    <symbol id="tile-glyph-D" viewBox="0 0 120 120">
-      <path fill="currentColor" fill-rule="evenodd" d="M 63.1 22.7 L 75.3 22.7 L 75.3 23.4 L 57.3 54.8 L 81.4 54.8 L 63.4 86.5 L 75.3 86.5 L 87.6 65.2 L 93.7 76.4 L 81.8 97.3 L 44.7 97.3 L 63.1 65.6 L 51.2 65.2 L 32.4 97.3 L 26.3 86.1 Z" />
-    </symbol>
-    <symbol id="tile-glyph-E" viewBox="0 0 120 120">
-      <path fill="currentColor" fill-rule="evenodd" d="M 41.6 28.1 L 78.7 28.1 L 96.8 59.8 L 84.5 60.2 L 72.6 38.9 L 35.5 38.9 Z M 23.2 59.8 L 35.9 59.8 L 47.8 81.1 L 84.5 81.1 L 84.5 81.8 L 78.7 91.9 L 41.6 91.9 Z" />
-    </symbol>
-    <symbol id="tile-glyph-F" viewBox="0 0 120 120">
-      <path fill="currentColor" fill-rule="evenodd" d="M 53.9 17.5 L 66.1 17.5 L 66.1 38.7 L 84.5 38.7 L 78.4 27.9 L 84.9 17.5 L 90.6 27.6 L 90.6 29.0 L 84.9 38.7 L 97.1 38.7 L 102.9 48.8 L 102.9 49.6 L 66.1 49.6 L 66.1 60.0 L 109.0 60.0 L 84.9 102.5 L 78.4 91.7 L 90.6 70.8 L 66.1 70.8 L 66.1 102.5 L 35.5 102.5 L 11.0 60.4 L 53.9 60.0 L 53.9 49.6 L 17.1 49.6 L 23.2 38.7 L 53.9 38.7 Z M 29.7 70.8 L 41.6 91.7 L 53.9 91.7 L 53.9 70.8 Z" />
-    </symbol>
-    <symbol id="tile-glyph-G" viewBox="0 0 120 120">
-      <path fill="url(#glyphGradG)" stroke="url(#glyphGoldMetallic)" stroke-width="1.8" stroke-linejoin="miter" fill-rule="evenodd" d="M 53.9 22.9 L 66.1 22.9 L 54.2 44.1 L 78.4 44.1 L 84.5 33.3 L 96.8 33.3 L 91.0 44.1 L 103.2 44.1 L 109.0 54.2 L 84.9 54.6 L 72.6 75.9 L 66.1 65.8 L 72.2 54.6 L 48.1 54.6 L 35.9 75.1 L 36.2 77.3 L 41.6 86.3 L 90.6 86.3 L 84.9 97.1 L 35.5 97.1 L 23.2 76.2 L 35.5 54.6 L 11.0 54.6 L 17.1 44.1 L 41.6 44.1 Z" />
-    </symbol>
-  </svg>
   <div class="app-shell" id="appShell">
-    <header class="hud-bar">
-      <div class="hud-stats">
-        <div class="stat-card round-card">
-          <div>
-            <div class="stat-label">現在</div>
-            <div class="stat-value" id="hudRound">0本場</div>
-          </div>
+    <div class="stage-viewport" id="stageViewport"></div>
+    <div class="table-vignette"></div>
+
+    <!-- Top-Left Corner HUD -->
+    <div class="hud-corner top-left">
+      <div class="hud-card">
+        <div class="hud-metric">
+          <span class="hud-label">局</span>
+          <span class="hud-value gold" id="hudRound">0本場</span>
         </div>
-        <div class="stat-card score-card">
-          <div>
-            <div class="stat-label">累計スコア</div>
-            <div class="stat-value" id="hudScore">0点</div>
-          </div>
+        <div class="hud-divider"></div>
+        <div class="hud-metric">
+          <span class="hud-label">スコア</span>
+          <span class="hud-value" id="hudScore">0点</span>
         </div>
-        <div class="stat-card wall-card" id="wallCard">
-          <div class="wall-card-top">
-            <span class="stat-label">残り山</span>
-            <span class="sd-badge" id="sdBadge"></span>
-            <span class="stat-value" id="hudWall">40 / 40枚</span>
+      </div>
+    </div>
+
+    <!-- Top-Right Corner HUD -->
+    <div class="hud-corner top-right">
+      <div class="hud-card">
+        <div class="wall-box" id="wallCard">
+          <div class="wall-top">
+            <span class="hud-label">残山</span>
+            <span class="hud-value" id="hudWall">30 / 40</span>
           </div>
           <div class="wall-meter">
             <div class="wall-meter-fill" id="wallMeterFill"></div>
           </div>
         </div>
-        <div class="stat-card dora-card" id="doraCard">
-          <div>
-            <div class="stat-label">今局ドラ</div>
-            <div class="stat-label" style="font-size:0.65rem;color:#fde68a;">+1翻/枚</div>
-          </div>
-          <div class="dora-hud-slot" id="hudDoraSlot"></div>
+        <div class="hud-divider"></div>
+        <div class="hud-metric" style="align-items:center;">
+          <span class="hud-label">ドラ</span>
+          <div class="dora-slot" id="hudDoraSlot"></div>
         </div>
       </div>
-      <div class="hud-controls">
-        <button class="btn-ghost" id="btnYakuList" type="button">役一覧・ルール</button>
-        <button class="btn-ghost" id="btnSound" type="button" aria-label="サウンド切替">🔊 音ON</button>
+    </div>
+
+    <!-- Bottom-Left Corner HUD (Quiet Tenpai + Reference) -->
+    <div class="hud-corner bottom-left">
+      <div class="tenpai-indicator" id="tenpaiIndicator" aria-live="polite">聴牌</div>
+      <div class="hud-btn-row">
+        <button class="btn-hud" id="btnYakuList" type="button">役一覧</button>
       </div>
-    </header>
+    </div>
 
-    <main class="table-grid">
-      <section class="board-panel">
-        <div class="panel-header">
-          <span class="panel-title">捨て牌エリア</span>
-          <span class="panel-badge" id="discardCountBadge">0枚</span>
-        </div>
-        <div class="discard-river" id="discardRiver">
-          <div class="empty-hint">まだ捨て牌はありません</div>
-        </div>
-      </section>
-
-      <section class="board-panel">
-        <div class="panel-header">
-          <span class="panel-title">副露エリア</span>
-          <span class="panel-badge" id="meldCountBadge">0 / 3組</span>
-        </div>
-        <div class="melds-container" id="meldsContainer"></div>
-      </section>
-    </main>
-
-    <section class="player-zone">
-      <div class="action-bar">
-        <div class="status-hint" id="statusHint">手牌から捨てる牌をクリックしてください</div>
-        <div class="action-buttons">
-          <button class="action-btn tsumo" id="btnTsumo" type="button" disabled>ツモ</button>
-          <button class="action-btn kan" id="btnKan" type="button" disabled>カン</button>
-        </div>
+    <!-- Bottom-Right Corner HUD (Audio & BGM Volume) -->
+    <div class="hud-corner bottom-right">
+      <div class="hud-card audio-hud">
+        <button class="btn-hud" id="btnSound" type="button" style="border:none;background:transparent;padding:2px 6px;">音ON</button>
+        <input class="bgm-slider" id="bgmVolumeSlider" type="range" min="0" max="100" value="42" aria-label="BGM音量" />
       </div>
+    </div>
 
-      <div class="choice-banner" id="choiceBanner">
-        <div class="choice-header">
-          <span id="choiceTitle">実行する組を選択してください</span>
-          <button class="btn-ghost" id="btnChoiceCancel" type="button">キャンセル</button>
-        </div>
-        <div class="choice-list" id="choiceList"></div>
+    <!-- Top-Center Contextual Notice -->
+    <div class="top-center-notice warn" id="noYakuNotice">役なし（ドラ以外の翻数が1翻以上必要）</div>
+
+    <!-- Action Popup Floating Above Hand (Hidden Unless Executable) -->
+    <div class="action-popup" id="actionPopup">
+      <button class="popup-btn tsumo" id="btnTsumo" type="button">ツモ</button>
+      <button class="popup-btn kan" id="btnKan" type="button">カン</button>
+      <button class="popup-skip" id="btnSkipPopup" type="button">スキップ</button>
+    </div>
+
+    <!-- Multi-Kan Choice Picker -->
+    <div class="choice-banner" id="choiceBanner">
+      <div class="choice-header">
+        <span id="choiceTitle">カンする組を選択</span>
+        <button class="popup-skip" id="btnChoiceCancel" type="button">キャンセル</button>
       </div>
-
-      <div class="hand-row" id="handRow"></div>
-    </section>
+      <div class="choice-list" id="choiceList"></div>
+    </div>
   </div>
 
-  <!-- NKO DICE 3D Overlay -->
+  <!-- 2D Center Popup Dice Overlay -->
   <div class="dice-overlay" id="diceOverlay" aria-hidden="true">
-    <div class="dice-banner-title" id="diceBannerTitle">NKO DICE — DORA</div>
-    <div class="dice-subtitle" id="diceSubtitle">クリック／タップでスキップ</div>
+    <div class="dice-banner-title" id="diceBannerTitle">ドラ抽選ダイス</div>
+    <div class="dice-subtitle" id="diceSubtitle">今局のドラ牌を抽選</div>
     <div class="dice-scene">
       <div class="dice-cube" id="diceCube">
         <div class="dice-face dice-face-A"><svg class="dice-face-svg tile-A" viewBox="0 0 120 120" aria-hidden="true"><use href="#tile-glyph-A"></use></svg></div>
@@ -1483,10 +1236,10 @@
         <div class="dice-face dice-face-F"><svg class="dice-face-svg tile-F" viewBox="0 0 120 120" aria-hidden="true"><use href="#tile-glyph-F"></use></svg></div>
       </div>
     </div>
-    <div class="dice-skip-hint">画面クリック・タップで即確定</div>
+    <div class="dice-skip-hint">クリック／タップで即確定</div>
   </div>
 
-  <!-- Cut-in Overlay -->
+  <!-- Cut-in Overlay (Only place with high-impact English yaku callouts) -->
   <div class="cutin-overlay" id="cutinOverlay" aria-hidden="true">
     <div class="cutin-band">
       <div class="cutin-romaji" id="cutinRomaji">OMANKO</div>
@@ -1496,7 +1249,6 @@
   <!-- Round Clear Modal -->
   <div class="modal-backdrop" id="roundClearModal" role="dialog" aria-modal="true">
     <div class="modal-card">
-      <h2 class="modal-title" id="clearModalTitle">ツモ上がり！ 0本場クリア</h2>
       <div class="result-melds" id="clearMeldList"></div>
       <div class="result-melds" id="clearBonusList"></div>
       <div class="summary-box">
@@ -1522,7 +1274,7 @@
   <div class="modal-backdrop" id="gameOverModal" role="dialog" aria-modal="true">
     <div class="modal-card">
       <h2 class="modal-title gameover-title">流局（ゲームオーバー）</h2>
-      <p style="margin:0;color:#cbd5e1;font-size:0.94rem;">山の残り枚数が0枚になりました。</p>
+      <p style="margin:0;color:#cbd5d0;font-size:0.9rem;">山の残り枚数が0枚になりました。</p>
       <div class="summary-box">
         <div class="summary-item">
           <div class="label">最終累計スコア</div>
@@ -1541,18 +1293,18 @@
     </div>
   </div>
 
-  <!-- Yaku Reference Modal -->
+  <!-- Yaku Reference Modal (No English yaku names; san- + tile icons) -->
   <div class="modal-backdrop" id="yakuModal" role="dialog" aria-modal="true">
     <div class="modal-card">
       <h2 class="modal-title">
         <span>役一覧表・ルール</span>
-        <button class="btn-ghost" id="btnCloseYaku" type="button">閉じる</button>
+        <button class="btn-hud" id="btnCloseYaku" type="button">閉じる</button>
       </h2>
 
       <div class="ref-section">
         <h3>3枚組（手牌の中で成立）</h3>
         <table class="ref-table">
-          <thead><tr><th>構成</th><th>表記</th><th>翻数</th></tr></thead>
+          <thead><tr><th>構成</th><th>翻数</th></tr></thead>
           <tbody id="ref3Body"></tbody>
         </table>
       </div>
@@ -1560,7 +1312,7 @@
       <div class="ref-section">
         <h3>4枚組（カンで成立・副露確定）</h3>
         <table class="ref-table">
-          <thead><tr><th>構成</th><th>表記</th><th>翻数</th></tr></thead>
+          <thead><tr><th>構成</th><th>翻数</th></tr></thead>
           <tbody id="ref4Body"></tbody>
         </table>
       </div>
@@ -1568,7 +1320,7 @@
       <div class="ref-section">
         <h3>5枚組（カンでアップグレード）</h3>
         <table class="ref-table">
-          <thead><tr><th>構成</th><th>表記</th><th>翻数</th></tr></thead>
+          <thead><tr><th>構成</th><th>翻数</th></tr></thead>
           <tbody id="ref5Body"></tbody>
         </table>
         <p class="ref-note">※4枚組をカンで5枚組にアップグレードすると、元の4枚組の翻数は上書きされます。</p>
@@ -1579,15 +1331,14 @@
         <table class="ref-table">
           <thead><tr><th>役名</th><th>条件</th><th>翻数</th></tr></thead>
           <tbody>
-            <tr><td>ツモ</td><td>ツモ上がりで常に成立</td><td>1翻</td></tr>
-            <tr><td>ドラ</td><td>毎局 NKO DICE で決定（手牌・副露に含まれるドラ牌1枚につき）</td><td>各1翻</td></tr>
-            <tr><td>一盃口</td><td>同系統の基本役を2組含む（頭の有無は不問）</td><td>1翻</td></tr>
+            <tr><td>ドラ</td><td>毎局ダイス抽選で決定（手牌・副露に含まれるドラ牌1枚につき）</td><td>各1翻</td></tr>
+            <tr><td>一盃口</td><td id="refIpekoCond">同系統の組を2組含む</td><td>1翻</td></tr>
             <tr><td>嶺上開花</td><td>カンで補充した牌でツモ上がり</td><td>1翻</td></tr>
             <tr><td>海底摸月</td><td>山の最後の1枚（残り山0のツモ）で上がる</td><td>1翻</td></tr>
-            <tr><td><span class="romaji-accent">UN</span>一色</td><td><span class="romaji-accent">UN</span>の付く組だけで構成</td><td>2翻</td></tr>
-            <tr><td><span class="romaji-accent">MAN</span>一色</td><td><span class="romaji-accent">MAN</span>の付く組だけで構成</td><td>2翻</td></tr>
-            <tr><td><span class="romaji-accent">CHIN</span>一色</td><td><span class="romaji-accent">CHIN</span>の付く組だけで構成</td><td>2翻</td></tr>
-            <tr><td>三〇〇</td><td>同系統の基本役を3組揃える（3枚組のある4系統・頭の有無は不問）</td><td>5翻</td></tr>
+            <tr><td id="refIsshokuUn"></td><td>この系統の組だけで構成</td><td>2翻</td></tr>
+            <tr><td id="refIsshokuMan"></td><td>この系統の組だけで構成</td><td>2翻</td></tr>
+            <tr><td id="refIsshokuChin"></td><td>この系統の組だけで構成</td><td>2翻</td></tr>
+            <tr><td id="refSanCell"></td><td>完全に同じ3枚組を3組揃える（混在不可）</td><td>6翻</td></tr>
             <tr><td><strong>天和（役満）</strong></td><td>配牌後の第1ツモで上がる</td><td><strong>36,000点（山+4枚）</strong></td></tr>
           </tbody>
         </table>
@@ -1598,7 +1349,8 @@
         <table class="ref-table">
           <thead><tr><th>ランク</th><th>合計翻数</th><th>得点</th><th>山追加</th></tr></thead>
           <tbody>
-            <tr><td>満貫</td><td>〜5翻</td><td>8,000点</td><td>+4枚</td></tr>
+            <tr><td>通常</td><td>1〜3翻</td><td>4,000点</td><td>+2枚</td></tr>
+            <tr><td>満貫</td><td>4〜5翻</td><td>8,000点</td><td>+4枚</td></tr>
             <tr><td>跳満</td><td>6〜7翻</td><td>12,000点</td><td>+5枚</td></tr>
             <tr><td>倍満</td><td>8〜10翻</td><td>16,000点</td><td>+7枚</td></tr>
             <tr><td>三倍満</td><td>11〜12翻</td><td>24,000点</td><td>+12枚</td></tr>
@@ -1607,1491 +1359,22 @@
           </tbody>
         </table>
         <p class="ref-note">
+          ・<strong>1翻縛り（ドラのみアガリ不可）：</strong>アガリには、ドラ以外の翻数（組の翻数＋役一覧の翻数）の合計が <strong>1翻以上</strong> 必要です。<br />
           ・全48枚デッキ構成：<span id="refDoubleTileInline" style="display:inline-flex;vertical-align:middle;margin:0 3px;"></span> 12枚 / その他4種 各8枚 / <span id="refDoubleTileInline2" style="display:inline-flex;vertical-align:middle;margin:0 3px;"></span> 4枚（毎局シャッフルして初手8枚＋山を配牌）。<br />
-          ・各局開始時のドラ、およびカン／加カン後の嶺上牌補充は NKO DICE（全6種均等 1/6）で決定します（嶺上補充では山は減りません）。<br />
-          ・サドンデス補正：山の最大上限は初期40枚から1本場クリアごとに1枚減少し、下限20枚となります（役満・数え役満での上がり時は上限が減少しません）。
+          ・各局開始時のドラ、およびカン／加カン後の嶺上牌補充はダイス抽選（全6種均等 1/6）で決定します（嶺上補充では山は減りません）。<br />
+          ・初期山札・上限：ゲーム開始時の山は <strong>30枚</strong>、山の最大上限は初期 <strong>40枚</strong> です。1本場クリアごとに上限が1枚減少し、下限20枚となります（役満・数え役満での上がり時は上限が減少しません）。<br />
+          ・<strong>オーバーヒールボーナス：</strong>山の上限を超えて回復した分は、1枚につき <strong>+1,000点</strong> のボーナスに変換されます。
         </p>
       </div>
     </div>
   </div>
 
-  <script>
-    (() => {
-      "use strict";
-
-      /* ==============================
-       * 1. Constants & Definitions
-       * ============================== */
-      const TILE_TYPES = ["A", "B", "C", "D", "E", "F"];
-      const ALL_TILE_TYPES = ["A", "B", "C", "D", "E", "F", "G"];
-      const BASE_DECK_COUNTS = { A: 8, B: 8, C: 8, D: 12, E: 8, F: 4 };
-
-      const TILES = {
-        A: { type: "A", order: 0 },
-        B: { type: "B", order: 1 },
-        C: { type: "C", order: 2 },
-        D: { type: "D", order: 3 },
-        E: { type: "E", order: 4 },
-        F: { type: "F", order: 5 },
-        G: { type: "G", order: 6 }
-      };
-
-      const TILE_COLORS = {
-        A: "#7A5C4D",
-        B: "#A84A4A",
-        C: "#4A6680",
-        D: "#383A3F",
-        E: "#55755F",
-        F: "#735D78",
-        G: "url(#glyphGradG)"
-      };
-
-      const AUDIO_FILES = {
-        omanko: "./assets/audio/OM.mp3?v=us7",
-        ochinko: "./assets/audio/OC.mp3?v=us7",
-        manman: "./assets/audio/MM.mp3?v=us7",
-        chinchin: "./assets/audio/CC.mp3?v=us7",
-        omanman: "./assets/audio/OMM.mp3?v=us7",
-        ochinchin: "./assets/audio/OCC.mp3?v=us7",
-        osechinko: "./assets/audio/OSC.mp3?v=us7",
-        san_unko: "./assets/audio/SU.mp3?v=us7",
-        san_manko: "./assets/audio/SM.mp3?v=us7",
-        san_chinko: "./assets/audio/SC.mp3?v=us7",
-        san_unchi: "./assets/audio/SUC.mp3?v=us7",
-        tenho: "./assets/audio/T.mp3?v=us7",
-        yakuman: "./assets/audio/yakuman.mp3?v=us6"
-      };
-
-      const DICE_TARGET_ROTATIONS = {
-        A: { rx: 0, ry: 0 },
-        B: { rx: 0, ry: -90 },
-        C: { rx: 0, ry: 180 },
-        D: { rx: 0, ry: 90 },
-        E: { rx: -90, ry: 0 },
-        F: { rx: 90, ry: 0 }
-      };
-
-      function evaluateHanTier(totalHan) {
-        if (totalHan >= 13) {
-          return { rankName: "数え役満", points: 36000, wallBonus: 18, isYakuman: true };
-        }
-        if (totalHan >= 11) {
-          return { rankName: "三倍満", points: 24000, wallBonus: 12, isYakuman: false };
-        }
-        if (totalHan >= 8) {
-          return { rankName: "倍満", points: 16000, wallBonus: 7, isYakuman: false };
-        }
-        if (totalHan >= 6) {
-          return { rankName: "跳満", points: 12000, wallBonus: 5, isYakuman: false };
-        }
-        return { rankName: "満貫", points: 8000, wallBonus: 4, isYakuman: false };
-      }
-
-      function formatRomajiHTML(romaji, prefix = "", suffix = "") {
-        return `${prefix}<span class="romaji-accent">${romaji}</span>${suffix}`;
-      }
-
-      const THREE_MELDS = [
-        { id: "UNKO",   tiles: ["A", "D", "E"], romaji: "UNKO",   han: 1, size: 3 },
-        { id: "MANKO",  tiles: ["B", "D", "E"], romaji: "MANKO",  han: 1, size: 3 },
-        { id: "CHINKO", tiles: ["C", "D", "E"], romaji: "CHINKO", han: 1, size: 3 },
-        { id: "UNCHI",  tiles: ["A", "D", "C"], romaji: "UNCHI",  han: 1, size: 3 }
-      ];
-
-      const KAN_MELDS = [
-        { id: "OMANKO",   tiles: ["F", "B", "D", "E"], romaji: "OMANKO",   han: 2, size: 4, upgradesTo: null },
-        { id: "OCHINKO",  tiles: ["F", "C", "D", "E"], romaji: "OCHINKO",  han: 2, size: 4, upgradesTo: "OSECHINKO" },
-        { id: "MANMAN",   tiles: ["B", "D", "B", "D"], romaji: "MANMAN",   han: 2, size: 4, upgradesTo: "OMANMAN" },
-        { id: "CHINCHIN", tiles: ["C", "D", "C", "D"], romaji: "CHINCHIN", han: 2, size: 4, upgradesTo: "OCHINCHIN" }
-      ];
-
-      const KAKAN_MELDS = {
-        OMANMAN:   { id: "OMANMAN",   fromId: "MANMAN",   requiredTile: "F", tiles: ["F", "B", "D", "B", "D"], romaji: "OMANMAN",   han: 3,  size: 5, isSecret: false, isSecretYakuman: false },
-        OCHINCHIN: { id: "OCHINCHIN", fromId: "CHINCHIN", requiredTile: "F", tiles: ["F", "C", "D", "C", "D"], romaji: "OCHINCHIN", han: 3,  size: 5, isSecret: false, isSecretYakuman: false },
-        OSECHINKO: { id: "OSECHINKO", fromId: "OCHINKO",  requiredTile: "G", tiles: ["F", "G", "C", "D", "E"], romaji: "OSECHINKO", han: 13, size: 5, isSecret: true,  isSecretYakuman: true }
-      };
-
-      const UN_ISSHOKU_IDS = new Set(["UNCHI", "UNKO"]);
-      const MAN_ISSHOKU_IDS = new Set(["MANKO", "OMANKO", "MANMAN", "OMANMAN"]);
-      const CHIN_ISSHOKU_IDS = new Set(["CHINKO", "OCHINKO", "CHINCHIN", "OCHINCHIN", "OSECHINKO"]);
-
-      const MELD_BASE_GROUPS = {
-        UNKO: "UNKO",
-        MANKO: "MANKO",
-        OMANKO: "MANKO",
-        CHINKO: "CHINKO",
-        OCHINKO: "CHINKO",
-        OSECHINKO: "CHINKO",
-        UNCHI: "UNCHI",
-        MANMAN: "MANMAN",
-        OMANMAN: "MANMAN",
-        CHINCHIN: "CHINCHIN",
-        OCHINCHIN: "CHINCHIN"
-      };
-
-      const SAN_ALLOWED_GROUPS = new Set(["UNKO", "MANKO", "CHINKO", "UNCHI"]);
-
-      function getMeldBaseGroup(meldId) {
-        return MELD_BASE_GROUPS[meldId] || meldId;
-      }
-
-      const INITIAL_HAND_SIZE = 8;
-      const INITIAL_WALL_SIZE = 40;
-      const BASE_MAX_WALL_SIZE = 40;
-      const MIN_MAX_WALL_SIZE = 20;
-      const MAX_MELDS = 3;
-      const SECRET_START_ROUND = 20;
-      const SECRET_TILE_PROB = 1 / 1024;
-      const TENHO_WALL_BONUS = 4;
-      const OSECHINKO_WALL_BONUS = 18;
-      const OSECHINKO_MAX_WALL_BOOST = 5;
-
-      let nextUid = 1;
-
-      function createTile(type) {
-        return { uid: nextUid++, type };
-      }
-
-      function shuffleArray(arr, rng = Math.random) {
-        const copy = arr.slice();
-        for (let i = copy.length - 1; i > 0; i--) {
-          const j = Math.floor(rng() * (i + 1));
-          const tmp = copy[i];
-          copy[i] = copy[j];
-          copy[j] = tmp;
-        }
-        return copy;
-      }
-
-      function countTileTypes(tiles) {
-        const counts = { A: 0, B: 0, C: 0, D: 0, E: 0, F: 0, G: 0 };
-        for (const t of tiles) {
-          const key = typeof t === "string" ? t : t.type;
-          if (counts[key] !== undefined) counts[key]++;
-        }
-        return counts;
-      }
-
-      function sortHand(hand) {
-        return hand.slice().sort((a, b) => {
-          const diff = TILES[a.type].order - TILES[b.type].order;
-          return diff !== 0 ? diff : a.uid - b.uid;
-        });
-      }
-
-      /* ==============================
-       * 2. Pure Game Logic Functions
-       * ============================== */
-      function buildShuffledBaseDeck(rng = Math.random) {
-        const deck = [];
-        for (const t of TILE_TYPES) {
-          const count = BASE_DECK_COUNTS[t];
-          for (let i = 0; i < count; i++) {
-            deck.push(createTile(t));
-          }
-        }
-        return shuffleArray(deck, rng);
-      }
-
-      function createRoundDeck(wallSize, round = 0, rng = Math.random) {
-        const totalNeeded = INITIAL_HAND_SIZE + wallSize;
-        let pool = [];
-        while (pool.length < totalNeeded) {
-          pool = pool.concat(buildShuffledBaseDeck(rng));
-        }
-        const hand = sortHand(pool.slice(0, INITIAL_HAND_SIZE));
-        const wall = pool.slice(INITIAL_HAND_SIZE, totalNeeded);
-
-        // Secret element: from 20本場+, 1/1024 chance to replace 1 tile in wall with tile G ('せ')
-        if (round >= SECRET_START_ROUND && wall.length > 0 && rng() < SECRET_TILE_PROB) {
-          const replaceIdx = Math.floor(rng() * wall.length);
-          wall[replaceIdx] = createTile("G");
-        }
-        return { hand, wall };
-      }
-
-      function rollNkoDiceType(rng = Math.random) {
-        return TILE_TYPES[Math.floor(rng() * TILE_TYPES.length)];
-      }
-
-      function drawRandomTileOutsideWall(rng = Math.random) {
-        return createTile(rollNkoDiceType(rng));
-      }
-
-      function computeNextMaxWall(currentMaxWall, isYakumanWin, hasOsechinko = false) {
-        let next = currentMaxWall;
-        if (!isYakumanWin) {
-          next = Math.max(MIN_MAX_WALL_SIZE, next - 1);
-        }
-        if (hasOsechinko) {
-          next += OSECHINKO_MAX_WALL_BOOST;
-        }
-        return next;
-      }
-
-      function computeNextWallCount(remainingWall, totalWallBonus, nextMaxWall) {
-        return Math.min(nextMaxWall, remainingWall + totalWallBonus);
-      }
-
-      function getAvailableKans(hand, confirmedMelds) {
-        if (confirmedMelds.length >= MAX_MELDS) return [];
-        const handCounts = countTileTypes(hand);
-        return KAN_MELDS.filter((kanDef) => {
-          const need = countTileTypes(kanDef.tiles);
-          return ALL_TILE_TYPES.every((t) => handCounts[t] >= need[t]);
-        });
-      }
-
-      function getAvailableKakans(hand, confirmedMelds) {
-        const handCounts = countTileTypes(hand);
-        const seenFromIds = new Set();
-        const options = [];
-        for (let i = 0; i < confirmedMelds.length; i++) {
-          const meld = confirmedMelds[i];
-          if (!meld.upgradesTo || seenFromIds.has(meld.id)) continue;
-          const toMeld = KAKAN_MELDS[meld.upgradesTo];
-          if (!toMeld) continue;
-          if (handCounts[toMeld.requiredTile] >= 1) {
-            seenFromIds.add(meld.id);
-            options.push({
-              targetMeldIndex: i,
-              fromMeld: meld,
-              toMeld
-            });
-          }
-        }
-        return options;
-      }
-
-      function scoreThreeMeldsPartition(handMelds, confirmedMelds, remainingWallCount, isRinshan = false, isFirstDraw = false, doraType = null) {
-        const allMelds = [...confirmedMelds, ...handMelds];
-        let baseHan = 0;
-        let doraCount = 0;
-        const groupCounts = Object.create(null);
-        const hasOsechinko = allMelds.some((m) => m.id === "OSECHINKO");
-
-        for (const m of allMelds) {
-          baseHan += m.han;
-          const bg = getMeldBaseGroup(m.id);
-          groupCounts[bg] = (groupCounts[bg] || 0) + 1;
-          if (doraType) {
-            for (const t of m.tiles) {
-              if (t === doraType) doraCount += 1;
-            }
-          }
-        }
-
-        const bonuses = [
-          {
-            name: "ツモ",
-            html: "ツモ",
-            romaji: "TSUMO",
-            han: 1,
-            hanText: "1翻"
-          }
-        ];
-        let yakuHan = 1;
-        let isSan = false;
-        let sanBase = "";
-        let sanName = "";
-        let sanCutinText = "";
-        let sanAudioKey = "";
-
-        // Exclusive priority: 三〇〇 (5翻, 4 base groups only) -> 〇〇一色 (2翻) -> 一盃口 (1翻, relaxed base group)
-        const baseGroups = allMelds.map((m) => getMeldBaseGroup(m.id));
-        if (
-          baseGroups.length === 3 &&
-          baseGroups[0] === baseGroups[1] &&
-          baseGroups[1] === baseGroups[2] &&
-          SAN_ALLOWED_GROUPS.has(baseGroups[0])
-        ) {
-          isSan = true;
-          sanBase = baseGroups[0];
-          sanName = `三${sanBase}`;
-          sanCutinText = `SAN-${sanBase}`;
-          sanAudioKey = `san_${sanBase.toLowerCase()}`;
-          bonuses.push({
-            name: sanName,
-            html: formatRomajiHTML(sanBase, "三"),
-            romaji: sanCutinText,
-            han: 5,
-            hanText: "5翻"
-          });
-          yakuHan += 5;
-        } else {
-          let isshokuPrefix = null;
-          if (allMelds.every((m) => UN_ISSHOKU_IDS.has(m.id))) {
-            isshokuPrefix = "UN";
-          } else if (allMelds.every((m) => MAN_ISSHOKU_IDS.has(m.id))) {
-            isshokuPrefix = "MAN";
-          } else if (allMelds.every((m) => CHIN_ISSHOKU_IDS.has(m.id))) {
-            isshokuPrefix = "CHIN";
-          }
-
-          if (isshokuPrefix) {
-            bonuses.push({
-              name: `${isshokuPrefix}一色`,
-              html: formatRomajiHTML(isshokuPrefix, "", "一色"),
-              romaji: isshokuPrefix,
-              han: 2,
-              hanText: "2翻"
-            });
-            yakuHan += 2;
-          } else {
-            const hasIpeko = Object.values(groupCounts).some((cnt) => cnt === 2);
-            if (hasIpeko) {
-              bonuses.push({
-                name: "一盃口",
-                html: "一盃口",
-                romaji: "IIPEKOU",
-                han: 1,
-                hanText: "1翻"
-              });
-              yakuHan += 1;
-            }
-          }
-        }
-
-        if (isRinshan) {
-          bonuses.push({
-            name: "嶺上開花",
-            html: "嶺上開花",
-            romaji: "RINSHAN",
-            han: 1,
-            hanText: "1翻"
-          });
-          yakuHan += 1;
-        }
-
-        if (remainingWallCount === 0 && !isRinshan) {
-          bonuses.push({
-            name: "海底摸月",
-            html: "海底摸月",
-            romaji: "HAITEI",
-            han: 1,
-            hanText: "1翻"
-          });
-          yakuHan += 1;
-        }
-
-        if (doraCount > 0) {
-          bonuses.push({
-            name: `ドラ（${doraCount}翻）`,
-            html: `ドラ（${doraCount}翻）`,
-            romaji: "DORA",
-            han: doraCount,
-            hanText: `${doraCount}翻`
-          });
-          yakuHan += doraCount;
-        }
-
-        const isTenho = Boolean(isFirstDraw);
-        let rankName;
-        let totalPoints;
-        let totalWallBonus;
-        let isYakuman;
-        let totalHan = baseHan + yakuHan;
-
-        if (hasOsechinko) {
-          bonuses.push({
-            name: "OSECHINKO",
-            html: formatRomajiHTML("OSECHINKO", "", "（シークレット役満）"),
-            romaji: "OSECHINKO",
-            han: 0,
-            hanText: "役満"
-          });
-          rankName = "役満";
-          totalPoints = 36000;
-          totalWallBonus = OSECHINKO_WALL_BONUS;
-          isYakuman = true;
-        } else if (isTenho) {
-          bonuses.push({
-            name: "天和",
-            html: "<strong>天和（役満）</strong>",
-            romaji: "TENHO",
-            han: 0,
-            hanText: "役満"
-          });
-          rankName = "役満";
-          totalPoints = 36000;
-          totalWallBonus = TENHO_WALL_BONUS;
-          isYakuman = true;
-        } else {
-          const tier = evaluateHanTier(totalHan);
-          rankName = tier.rankName;
-          totalPoints = tier.points;
-          totalWallBonus = tier.wallBonus;
-          isYakuman = tier.isYakuman;
-        }
-
-        const isKazoeYakuman = !hasOsechinko && !isTenho && rankName === "数え役満";
-
-        return {
-          allMelds,
-          bonuses,
-          baseHan,
-          doraCount,
-          totalHan,
-          rankName,
-          totalPoints,
-          totalWallBonus,
-          isYakuman,
-          isKazoeYakuman,
-          isTenho,
-          hasOsechinko,
-          isSan,
-          sanName,
-          sanBase,
-          sanCutinText,
-          sanAudioKey
-        };
-      }
-
-      function findBestWinEvaluation(hand, confirmedMelds, remainingWallCount, isRinshan = false, isFirstDraw = false, doraType = null) {
-        const needed = MAX_MELDS - confirmedMelds.length;
-        if (needed < 0 || hand.length !== needed * 3) return null;
-
-        const counts = countTileTypes(hand);
-        if (counts.G > 0) return null; // Tile G cannot be used in 3-tile hand melds
-
-        const currentMelds = [];
-        let best = null;
-
-        function canSubtract(cnt, meldDef) {
-          const req = countTileTypes(meldDef.tiles);
-          for (const t of TILE_TYPES) {
-            if (cnt[t] < req[t]) return false;
-          }
-          return true;
-        }
-
-        function search(startIdx, remainMelds) {
-          if (remainMelds === 0) {
-            const candidate = scoreThreeMeldsPartition(
-              currentMelds,
-              confirmedMelds,
-              remainingWallCount,
-              isRinshan,
-              isFirstDraw,
-              doraType
-            );
-            if (
-              !best ||
-              candidate.totalPoints > best.totalPoints ||
-              (candidate.totalPoints === best.totalPoints && candidate.totalWallBonus > best.totalWallBonus) ||
-              (candidate.totalPoints === best.totalPoints && candidate.totalWallBonus === best.totalWallBonus && candidate.totalHan > best.totalHan)
-            ) {
-              best = candidate;
-            }
-            return;
-          }
-
-          for (let i = startIdx; i < THREE_MELDS.length; i++) {
-            const meldDef = THREE_MELDS[i];
-            if (!canSubtract(counts, meldDef)) continue;
-            for (const t of meldDef.tiles) counts[t]--;
-            currentMelds.push(meldDef);
-            search(i, remainMelds - 1);
-            currentMelds.pop();
-            for (const t of meldDef.tiles) counts[t]++;
-          }
-        }
-
-        search(0, needed);
-        return best;
-      }
-
-      /* ==============================
-       * 3. Web Audio & British Voice FX
-       * ============================== */
-      const SoundFX = (() => {
-        let ctx = null;
-        const audioCache = Object.create(null);
-
-        function preloadVoices() {
-          for (const [key, src] of Object.entries(AUDIO_FILES)) {
-            try {
-              const a = new Audio(src);
-              a.preload = "auto";
-              audioCache[key] = a;
-            } catch (_) {
-              // Ignore preload failures on restricted origins
-            }
-          }
-        }
-        preloadVoices();
-
-        function ensureCtx() {
-          if (!state.soundEnabled) return null;
-          if (!ctx) {
-            const AudioCtx = window.AudioContext || window.webkitAudioContext;
-            if (!AudioCtx) return null;
-            ctx = new AudioCtx();
-          }
-          if (ctx.state === "suspended") {
-            ctx.resume().catch(() => {});
-          }
-          return ctx;
-        }
-
-        function unlock() {
-          if (ctx && ctx.state === "suspended") {
-            ctx.resume().catch(() => {});
-          }
-        }
-
-        function tone(freq, duration, type = "triangle", gainVal = 0.14, delay = 0, endFreq = null) {
-          try {
-            const audio = ensureCtx();
-            if (!audio) return;
-            const now = audio.currentTime + delay;
-            const osc = audio.createOscillator();
-            const gain = audio.createGain();
-            osc.type = type;
-            osc.frequency.setValueAtTime(freq, now);
-            if (endFreq !== null) {
-              osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), now + duration);
-            }
-            gain.gain.setValueAtTime(0.0001, now);
-            gain.gain.linearRampToValueAtTime(gainVal, now + 0.015);
-            gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
-            osc.connect(gain);
-            gain.connect(audio.destination);
-            osc.start(now);
-            osc.stop(now + duration + 0.02);
-          } catch (_) {
-            // Ignore audio errors
-          }
-        }
-
-        function speakFallback(text, isHeavy) {
-          try {
-            if (window.speechSynthesis) {
-              window.speechSynthesis.cancel();
-              const utt = new SpeechSynthesisUtterance(text);
-              utt.lang = "en-US";
-              utt.rate = 1.02;
-              utt.pitch = 0.78;
-              const voices = window.speechSynthesis.getVoices();
-              const usVoice = voices.find((v) => v.lang && v.lang.toLowerCase().startsWith("en-us"));
-              if (usVoice) utt.voice = usVoice;
-              window.speechSynthesis.speak(utt);
-              return;
-            }
-          } catch (_) {
-            // Fall through to Web Audio
-          }
-          if (isHeavy) {
-            sanFallback();
-          } else {
-            kanFallback();
-          }
-        }
-
-        function kanFallback() {
-          tone(140, 0.35, "sawtooth", 0.22, 0, 55);
-          tone(523.25, 0.22, "square", 0.12, 0.04, 783.99);
-          tone(880, 0.34, "triangle", 0.16, 0.12);
-        }
-
-        function sanFallback() {
-          tone(110, 0.55, "sawtooth", 0.26, 0, 48);
-          tone(523.25, 0.2, "square", 0.14, 0.03);
-          tone(659.25, 0.22, "square", 0.14, 0.12);
-          tone(783.99, 0.28, "square", 0.16, 0.21);
-          tone(1046.5, 0.52, "sawtooth", 0.18, 0.31);
-        }
-
-        return {
-          unlock,
-          discard() {
-            tone(740, 0.06, "triangle", 0.12, 0, 260);
-          },
-          diceRoll() {
-            const offsets = [0, 0.075, 0.15, 0.23, 0.32, 0.42, 0.53, 0.66];
-            offsets.forEach((d, idx) => {
-              tone(520 + (idx % 3) * 140, 0.045, "square", 0.08, d, 280);
-            });
-          },
-          diceLand() {
-            tone(880, 0.12, "triangle", 0.16, 0, 1174.66);
-            tone(1318.5, 0.22, "triangle", 0.14, 0.06);
-          },
-          playCutinVoice(audioKey, fallbackText, isHeavy = false) {
-            if (!state.soundEnabled) return;
-            // Subtle impact bass punch underneath voice
-            tone(isHeavy ? 95 : 120, 0.32, "sawtooth", 0.15, 0, 42);
-
-            const src = AUDIO_FILES[audioKey];
-            if (!src) {
-              speakFallback(fallbackText, isHeavy);
-              return;
-            }
-            try {
-              let player = audioCache[audioKey];
-              if (!player) {
-                player = new Audio(src);
-                audioCache[audioKey] = player;
-              }
-              player.currentTime = 0;
-              player.volume = 1.0;
-              const p = player.play();
-              if (p && typeof p.catch === "function") {
-                p.catch(() => speakFallback(fallbackText, isHeavy));
-              }
-            } catch (_) {
-              speakFallback(fallbackText, isHeavy);
-            }
-          },
-          kan() {
-            kanFallback();
-          },
-          san() {
-            sanFallback();
-          },
-          tsumo() {
-            tone(523.25, 0.14, "triangle", 0.16, 0);
-            tone(659.25, 0.14, "triangle", 0.16, 0.09);
-            tone(783.99, 0.18, "triangle", 0.18, 0.18);
-            tone(1046.5, 0.38, "triangle", 0.2, 0.27);
-          },
-          gameover() {
-            tone(330, 0.24, "sawtooth", 0.12, 0, 260);
-            tone(247, 0.42, "sawtooth", 0.12, 0.22, 165);
-          }
-        };
-      })();
-
-      /* ==============================
-       * 4. Game State & DOM References
-       * ============================== */
-      const state = {
-        round: 0,
-        clearedRounds: 0,
-        totalScore: 0,
-        bestRoundScore: 0,
-        maxWallSize: BASE_MAX_WALL_SIZE,
-        doraType: null,
-        hand: [],
-        wall: [],
-        discards: [],
-        melds: [],
-        lastDrawnUid: null,
-        isRinshan: false,
-        isFirstDraw: false,
-        phase: "player", // 'player' | 'animating' | 'choosing' | 'roundClear' | 'gameOver'
-        soundEnabled: true,
-        actions: {
-          winEval: null,
-          kanActions: []
-        },
-        pendingNextWallCount: INITIAL_WALL_SIZE,
-        pendingNextMaxWall: BASE_MAX_WALL_SIZE
-      };
-
-      const dom = {
-        appShell: document.getElementById("appShell"),
-        hudRound: document.getElementById("hudRound"),
-        hudScore: document.getElementById("hudScore"),
-        hudWall: document.getElementById("hudWall"),
-        sdBadge: document.getElementById("sdBadge"),
-        wallCard: document.getElementById("wallCard"),
-        wallMeterFill: document.getElementById("wallMeterFill"),
-        doraCard: document.getElementById("doraCard"),
-        hudDoraSlot: document.getElementById("hudDoraSlot"),
-        discardCountBadge: document.getElementById("discardCountBadge"),
-        discardRiver: document.getElementById("discardRiver"),
-        meldCountBadge: document.getElementById("meldCountBadge"),
-        meldsContainer: document.getElementById("meldsContainer"),
-        statusHint: document.getElementById("statusHint"),
-        btnTsumo: document.getElementById("btnTsumo"),
-        btnKan: document.getElementById("btnKan"),
-        choiceBanner: document.getElementById("choiceBanner"),
-        choiceTitle: document.getElementById("choiceTitle"),
-        choiceList: document.getElementById("choiceList"),
-        btnChoiceCancel: document.getElementById("btnChoiceCancel"),
-        handRow: document.getElementById("handRow"),
-        diceOverlay: document.getElementById("diceOverlay"),
-        diceBannerTitle: document.getElementById("diceBannerTitle"),
-        diceSubtitle: document.getElementById("diceSubtitle"),
-        diceCube: document.getElementById("diceCube"),
-        cutinOverlay: document.getElementById("cutinOverlay"),
-        cutinRomaji: document.getElementById("cutinRomaji"),
-        roundClearModal: document.getElementById("roundClearModal"),
-        clearModalTitle: document.getElementById("clearModalTitle"),
-        clearMeldList: document.getElementById("clearMeldList"),
-        clearBonusList: document.getElementById("clearBonusList"),
-        clearTotalHan: document.getElementById("clearTotalHan"),
-        clearPoints: document.getElementById("clearPoints"),
-        clearTotalScore: document.getElementById("clearTotalScore"),
-        clearWallCalc: document.getElementById("clearWallCalc"),
-        btnNextRound: document.getElementById("btnNextRound"),
-        gameOverModal: document.getElementById("gameOverModal"),
-        overTotalScore: document.getElementById("overTotalScore"),
-        overClearedRounds: document.getElementById("overClearedRounds"),
-        overBestRound: document.getElementById("overBestRound"),
-        btnRetry: document.getElementById("btnRetry"),
-        yakuModal: document.getElementById("yakuModal"),
-        ref3Body: document.getElementById("ref3Body"),
-        ref4Body: document.getElementById("ref4Body"),
-        ref5Body: document.getElementById("ref5Body"),
-        refDoubleTileInline: document.getElementById("refDoubleTileInline"),
-        refDoubleTileInline2: document.getElementById("refDoubleTileInline2"),
-        btnYakuList: document.getElementById("btnYakuList"),
-        btnCloseYaku: document.getElementById("btnCloseYaku"),
-        btnSound: document.getElementById("btnSound")
-      };
-
-      /* ==============================
-       * 5. Rendering & Cut-in / Dice Helpers
-       * ============================== */
-      function createTileGlyphSVG(type, className = "tile-glyph-svg") {
-        const svgNS = "http://www.w3.org/2000/svg";
-        const svg = document.createElementNS(svgNS, "svg");
-        svg.setAttribute("class", className);
-        svg.setAttribute("viewBox", "0 0 120 120");
-        svg.setAttribute("aria-hidden", "true");
-        const useEl = document.createElementNS(svgNS, "use");
-        useEl.setAttribute("href", `#tile-glyph-${type}`);
-        svg.appendChild(useEl);
-        return svg;
-      }
-
-      function createTileElement(type, sizeClass = "tile-sm", extraClass = "", highlightDora = false) {
-        const def = TILES[type];
-        const isDora = highlightDora && state.doraType && def.type === state.doraType;
-        const classes = [`tile`, `tile-${def.type}`, sizeClass];
-        if (isDora) classes.push("dora-tile");
-        if (extraClass) classes.push(extraClass);
-
-        const el = document.createElement("div");
-        el.className = classes.join(" ");
-        el.dataset.tileType = def.type;
-
-        if (def.type === "G") {
-          const shimmer = document.createElement("span");
-          shimmer.className = "tile-gold-shimmer";
-          el.appendChild(shimmer);
-        }
-
-        if (isDora && sizeClass !== "tile-xs") {
-          const doraBadge = document.createElement("span");
-          doraBadge.className = "dora-mini-badge";
-          doraBadge.textContent = "DORA";
-          el.appendChild(doraBadge);
-        }
-
-        const charSpan = document.createElement("span");
-        charSpan.className = "tile-char";
-        charSpan.appendChild(createTileGlyphSVG(def.type));
-        el.appendChild(charSpan);
-        return el;
-      }
-
-      function refreshActions() {
-        state.actions.winEval = findBestWinEvaluation(
-          state.hand,
-          state.melds,
-          state.wall.length,
-          state.isRinshan,
-          state.isFirstDraw,
-          state.doraType
-        );
-        const kans = getAvailableKans(state.hand, state.melds).map((meld) => ({
-          kind: "kan",
-          meld
-        }));
-        const kakans = getAvailableKakans(state.hand, state.melds).map((opt) => ({
-          kind: "kakan",
-          targetMeldIndex: opt.targetMeldIndex,
-          fromMeld: opt.fromMeld,
-          toMeld: opt.toMeld,
-          meld: opt.toMeld
-        }));
-        state.actions.kanActions = [...kans, ...kakans];
-      }
-
-      function renderHUD() {
-        dom.hudRound.textContent = `${state.round}本場`;
-        dom.hudScore.textContent = `${state.totalScore.toLocaleString()}点`;
-
-        const w = state.wall.length;
-        const currentMaxWall = state.maxWallSize;
-        dom.hudWall.textContent = `${w} / ${currentMaxWall}枚`;
-        dom.wallMeterFill.style.width = `${Math.max(0, Math.min(100, (w / Math.max(1, currentMaxWall)) * 100))}%`;
-
-        if (currentMaxWall < BASE_MAX_WALL_SIZE) {
-          dom.sdBadge.textContent = `サドンデス`;
-          dom.sdBadge.classList.add("active");
-        } else {
-          dom.sdBadge.textContent = "";
-          dom.sdBadge.classList.remove("active");
-        }
-
-        dom.wallCard.classList.remove("warn", "critical");
-        if (w <= 5) {
-          dom.wallCard.classList.add("critical");
-        } else if (w <= 10) {
-          dom.wallCard.classList.add("warn");
-        }
-
-        dom.hudDoraSlot.innerHTML = "";
-        if (state.doraType) {
-          dom.hudDoraSlot.appendChild(createTileElement(state.doraType, "tile-xs", "dora-tile", false));
-        } else {
-          const placeholder = document.createElement("span");
-          placeholder.style.color = "#fde68a";
-          placeholder.style.fontWeight = "900";
-          placeholder.textContent = "?";
-          dom.hudDoraSlot.appendChild(placeholder);
-        }
-      }
-
-      function renderDiscards() {
-        dom.discardCountBadge.textContent = `${state.discards.length}枚`;
-        dom.discardRiver.innerHTML = "";
-        if (state.discards.length === 0) {
-          const hint = document.createElement("div");
-          hint.className = "empty-hint";
-          hint.textContent = "まだ捨て牌はありません";
-          dom.discardRiver.appendChild(hint);
-          return;
-        }
-        for (const tile of state.discards) {
-          dom.discardRiver.appendChild(createTileElement(tile.type, "tile-sm", "", true));
-        }
-      }
-
-      function renderMelds() {
-        dom.meldCountBadge.textContent = `${state.melds.length} / ${MAX_MELDS}組`;
-        dom.meldsContainer.innerHTML = "";
-
-        if (state.melds.length === 0) {
-          const hint = document.createElement("div");
-          hint.className = "empty-hint";
-          hint.textContent = "まだ副露はありません";
-          dom.meldsContainer.appendChild(hint);
-          return;
-        }
-
-        for (const meld of state.melds) {
-          const slot = document.createElement("div");
-          slot.className = `meld-slot filled${meld.size === 5 ? " upgraded" : ""}`;
-          const tilesWrap = document.createElement("div");
-          tilesWrap.className = "meld-tiles";
-          for (const t of meld.tiles) {
-            tilesWrap.appendChild(createTileElement(t, "tile-sm", "", true));
-          }
-          const meta = document.createElement("div");
-          meta.className = "meld-meta";
-          const bonusLabel = meld.isSecretYakuman ? "役満" : `${meld.han}翻`;
-          meta.innerHTML = `
-            <div class="meld-name">${formatRomajiHTML(meld.romaji)}</div>
-            <div class="meld-bonus">${bonusLabel}</div>
-          `;
-          slot.appendChild(tilesWrap);
-          slot.appendChild(meta);
-          dom.meldsContainer.appendChild(slot);
-        }
-      }
-
-      function renderActionBar() {
-        const canTsumo = state.phase === "player" && state.actions.winEval !== null;
-        const canKan = state.phase === "player" && state.actions.kanActions.length > 0;
-
-        dom.btnTsumo.disabled = !canTsumo;
-        dom.btnTsumo.classList.toggle("active", canTsumo);
-
-        dom.btnKan.disabled = !canKan;
-        dom.btnKan.classList.toggle("active", canKan);
-
-        const hints = [];
-        if (canTsumo) hints.push("「ツモ」で上がり！");
-        if (canKan) hints.push("「カン」可能");
-
-        dom.statusHint.classList.toggle("highlight", hints.length > 0);
-        if (state.phase === "choosing") {
-          dom.statusHint.textContent = "実行する組を選択してください";
-        } else if (state.phase === "animating") {
-          dom.statusHint.textContent = "演出中...";
-        } else if (hints.length > 0) {
-          dom.statusHint.textContent = `${hints.join(" / ")}（または牌をクリックして打牌）`;
-        } else if (state.wall.length === 0) {
-          dom.statusHint.textContent = "最後のツモです。上がれない場合、打牌で流局になります";
-        } else {
-          dom.statusHint.textContent = "捨てたい牌をクリックしてください";
-        }
-      }
-
-      function renderHand() {
-        dom.handRow.innerHTML = "";
-        const interactive = state.phase === "player";
-
-        for (const tile of state.hand) {
-          const isDrawn = tile.uid === state.lastDrawnUid;
-          const el = createTileElement(
-            tile.type,
-            "hand-tile",
-            `${isDrawn ? "drawn" : ""}${interactive ? "" : " disabled"}`.trim(),
-            true
-          );
-          if (isDrawn) {
-            const pill = document.createElement("span");
-            pill.className = "drawn-pill";
-            pill.textContent = state.isRinshan ? "嶺上" : "ツモ";
-            el.appendChild(pill);
-          }
-          if (interactive) {
-            el.addEventListener("click", () => handleDiscard(tile.uid));
-          }
-          dom.handRow.appendChild(el);
-        }
-      }
-
-      function renderAll() {
-        renderHUD();
-        renderDiscards();
-        renderMelds();
-        renderActionBar();
-        renderHand();
-      }
-
-      function playNkoDice(mode = "DORA", predeterminedType = null) {
-        const resultType = predeterminedType || rollNkoDiceType();
-        const target = DICE_TARGET_ROTATIONS[resultType];
-
-        return new Promise((resolve) => {
-          let settled = false;
-          let landTimer = null;
-          let doneTimer = null;
-
-          dom.diceOverlay.classList.remove("active", "landed", "mode-dora", "mode-rinshan");
-          if (mode === "RINSHAN") {
-            dom.diceOverlay.classList.add("mode-rinshan");
-            dom.diceBannerTitle.textContent = "NKO DICE — RINSHAN";
-            dom.diceSubtitle.textContent = "嶺上補充牌を抽選！";
-          } else {
-            dom.diceOverlay.classList.add("mode-dora");
-            dom.diceBannerTitle.textContent = "NKO DICE — DORA";
-            dom.diceSubtitle.textContent = "今局のドラ牌を抽選！";
-          }
-
-          const startRx = Math.floor(Math.random() * 220) - 110;
-          const startRy = Math.floor(Math.random() * 220) - 110;
-          const finalRx = 720 + target.rx;
-          const finalRy = 1080 + target.ry;
-
-          dom.diceCube.style.transition = "none";
-          dom.diceCube.style.transform = `rotateX(${startRx}deg) rotateY(${startRy}deg)`;
-          dom.diceOverlay.classList.add("active");
-          void dom.diceCube.offsetWidth;
-
-          dom.diceCube.style.transition = "transform 0.85s cubic-bezier(0.16, 0.88, 0.22, 1)";
-          dom.diceCube.style.transform = `rotateX(${finalRx}deg) rotateY(${finalRy}deg)`;
-          SoundFX.diceRoll();
-
-          function finish(wasSkipped) {
-            if (settled) return;
-            settled = true;
-            if (landTimer) window.clearTimeout(landTimer);
-            if (doneTimer) window.clearTimeout(doneTimer);
-            dom.diceOverlay.removeEventListener("click", onSkip);
-            if (wasSkipped) {
-              dom.diceCube.style.transition = "none";
-              dom.diceCube.style.transform = `rotateX(${finalRx}deg) rotateY(${finalRy}deg)`;
-              SoundFX.diceLand();
-            }
-            dom.diceOverlay.classList.remove("active", "landed", "mode-dora", "mode-rinshan");
-            resolve(resultType);
-          }
-
-          function onSkip() {
-            finish(true);
-          }
-
-          dom.diceOverlay.addEventListener("click", onSkip);
-
-          landTimer = window.setTimeout(() => {
-            if (settled) return;
-            dom.diceOverlay.classList.add("landed");
-            SoundFX.diceLand();
-          }, 840);
-
-          doneTimer = window.setTimeout(() => {
-            finish(false);
-          }, 1100);
-        });
-      }
-
-      function playCutIn(romajiText, audioKey, variant = "kan") {
-        return new Promise((resolve) => {
-          dom.cutinRomaji.textContent = romajiText;
-
-          dom.cutinOverlay.classList.remove("active", "tenho", "secret", "yakuman");
-          dom.appShell.classList.remove("shake");
-          void dom.cutinOverlay.offsetWidth;
-          void dom.appShell.offsetWidth;
-
-          if (variant === "tenho") dom.cutinOverlay.classList.add("tenho");
-          if (variant === "secret") dom.cutinOverlay.classList.add("secret");
-          if (variant === "yakuman") dom.cutinOverlay.classList.add("yakuman");
-          dom.cutinOverlay.classList.add("active");
-          dom.appShell.classList.add("shake");
-
-          const isHeavy = variant !== "kan";
-          SoundFX.playCutinVoice(audioKey, romajiText, isHeavy);
-
-          window.setTimeout(() => {
-            dom.cutinOverlay.classList.remove("active", "tenho", "secret", "yakuman");
-            dom.appShell.classList.remove("shake");
-            resolve();
-          }, 1380);
-        });
-      }
-
-      /* ==============================
-       * 6. Turn Flow & Event Handlers
-       * ============================== */
-      async function startRound(wallSize) {
-        state.phase = "animating";
-        state.discards = [];
-        state.melds = [];
-        state.isRinshan = false;
-        state.isFirstDraw = true;
-        state.doraType = null;
-        dom.choiceBanner.classList.remove("open");
-
-        const deck = createRoundDeck(wallSize, state.round);
-        state.hand = deck.hand;
-        state.wall = deck.wall;
-
-        // First tsumo draw stays at the far right
-        const drawn = state.wall.shift();
-        state.hand.push(drawn);
-        state.lastDrawnUid = drawn.uid;
-
-        state.actions = { winEval: null, kanActions: [] };
-        renderAll();
-
-        const doraResult = await playNkoDice("DORA");
-        state.doraType = doraResult;
-        state.phase = "player";
-        refreshActions();
-        renderAll();
-      }
-
-      function startNewGame() {
-        state.round = 0;
-        state.clearedRounds = 0;
-        state.totalScore = 0;
-        state.bestRoundScore = 0;
-        state.maxWallSize = BASE_MAX_WALL_SIZE;
-        state.pendingNextWallCount = INITIAL_WALL_SIZE;
-        state.pendingNextMaxWall = BASE_MAX_WALL_SIZE;
-        dom.roundClearModal.classList.remove("open");
-        dom.gameOverModal.classList.remove("open");
-        startRound(INITIAL_WALL_SIZE);
-      }
-
-      function removeTilesByType(hand, requiredTypes) {
-        const remaining = hand.slice();
-        for (const reqType of requiredTypes) {
-          const idx = remaining.findIndex((t) => t.type === reqType);
-          if (idx === -1) return null;
-          remaining.splice(idx, 1);
-        }
-        return remaining;
-      }
-
-      async function executeKan(kanDef) {
-        dom.choiceBanner.classList.remove("open");
-        state.phase = "animating";
-        renderActionBar();
-        renderHand();
-
-        const nextHand = removeTilesByType(state.hand, kanDef.tiles);
-        if (!nextHand) {
-          state.phase = "player";
-          renderAll();
-          return;
-        }
-        state.hand = sortHand(nextHand);
-        state.melds.push({ ...kanDef });
-        renderMelds();
-
-        await playCutIn(kanDef.romaji, kanDef.id.toLowerCase(), "kan");
-
-        // Roll NKO DICE to draw 1 random tile outside the wall (wall count does NOT decrease)
-        const bonusType = await playNkoDice("RINSHAN");
-        const bonusTile = createTile(bonusType);
-        state.hand.push(bonusTile);
-        state.lastDrawnUid = bonusTile.uid;
-        state.isRinshan = true;
-        state.isFirstDraw = false;
-
-        state.phase = "player";
-        refreshActions();
-        renderAll();
-      }
-
-      async function executeKakan(kakanOption) {
-        dom.choiceBanner.classList.remove("open");
-        state.phase = "animating";
-        renderActionBar();
-        renderHand();
-
-        const reqTile = kakanOption.toMeld.requiredTile || "F";
-        const nextHand = removeTilesByType(state.hand, [reqTile]);
-        if (!nextHand) {
-          state.phase = "player";
-          renderAll();
-          return;
-        }
-        state.hand = sortHand(nextHand);
-        state.melds[kakanOption.targetMeldIndex] = { ...kakanOption.toMeld };
-        renderMelds();
-
-        const variant = kakanOption.toMeld.isSecret ? "secret" : "kan";
-        await playCutIn(kakanOption.toMeld.romaji, kakanOption.toMeld.id.toLowerCase(), variant);
-
-        // Roll NKO DICE to draw 1 random tile outside the wall (wall count does NOT decrease)
-        const bonusType = await playNkoDice("RINSHAN");
-        const bonusTile = createTile(bonusType);
-        state.hand.push(bonusTile);
-        state.lastDrawnUid = bonusTile.uid;
-        state.isRinshan = true;
-        state.isFirstDraw = false;
-
-        state.phase = "player";
-        refreshActions();
-        renderAll();
-      }
-
-      function openKanChoicePicker() {
-        state.phase = "choosing";
-        dom.choiceList.innerHTML = "";
-        dom.choiceTitle.textContent = "どの組で「カン」しますか？";
-
-        for (const item of state.actions.kanActions) {
-          const meld = item.meld;
-          const btn = document.createElement("button");
-          btn.type = "button";
-          btn.className = "choice-card";
-
-          const preview = document.createElement("div");
-          preview.className = "meld-tiles";
-          for (const t of meld.tiles) {
-            preview.appendChild(createTileElement(t, "tile-xs", "", true));
-          }
-
-          const info = document.createElement("div");
-          info.className = "choice-info";
-          const suffix = item.kind === "kakan" ? "・5枚強化" : "";
-          const hanDisp = meld.isSecretYakuman ? "役満" : `${meld.han}翻`;
-          info.innerHTML = `
-            <strong>${formatRomajiHTML(meld.romaji)}</strong>
-            <span>${hanDisp}${suffix}</span>
-          `;
-
-          btn.appendChild(preview);
-          btn.appendChild(info);
-          btn.addEventListener("click", () => {
-            if (item.kind === "kakan") {
-              executeKakan(item);
-            } else {
-              executeKan(item.meld);
-            }
-          });
-          dom.choiceList.appendChild(btn);
-        }
-
-        dom.choiceBanner.classList.add("open");
-        renderActionBar();
-        renderHand();
-      }
-
-      async function handleTsumo() {
-        if (state.phase !== "player" || !state.actions.winEval) return;
-        const win = state.actions.winEval;
-        state.phase = "animating";
-        renderActionBar();
-        renderHand();
-
-        state.totalScore += win.totalPoints;
-        state.clearedRounds += 1;
-        if (win.totalPoints > state.bestRoundScore) {
-          state.bestRoundScore = win.totalPoints;
-        }
-
-        const remainingWall = state.wall.length;
-        const currMaxWall = state.maxWallSize;
-        const nextMaxWall = computeNextMaxWall(currMaxWall, win.isYakuman, win.hasOsechinko);
-        const nextWallCount = computeNextWallCount(remainingWall, win.totalWallBonus, nextMaxWall);
-        state.pendingNextMaxWall = nextMaxWall;
-        state.pendingNextWallCount = nextWallCount;
-
-        let playedCutin = false;
-        if (win.isTenho) {
-          await playCutIn("TENHO", "tenho", "tenho");
-          playedCutin = true;
-        }
-        if (win.isSan) {
-          await playCutIn(win.sanCutinText, win.sanAudioKey, "san");
-          playedCutin = true;
-        }
-        if (win.isKazoeYakuman) {
-          await playCutIn("YAKUMAN", "yakuman", "yakuman");
-          playedCutin = true;
-        }
-        if (!playedCutin) {
-          SoundFX.tsumo();
-        }
-
-        showRoundClearModal(win, remainingWall, nextWallCount, currMaxWall, nextMaxWall);
-      }
-
-      function showRoundClearModal(win, remainingWall, nextWallCount, currMaxWall, nextMaxWall) {
-        state.phase = "roundClear";
-        renderHUD();
-
-        dom.clearModalTitle.textContent = `ツモ上がり！ ${state.round}本場クリア`;
-        dom.clearMeldList.innerHTML = "";
-        for (const m of win.allMelds) {
-          const row = document.createElement("div");
-          row.className = "result-row";
-
-          const left = document.createElement("div");
-          left.className = "result-row-left";
-          for (const t of m.tiles) {
-            left.appendChild(createTileElement(t, "tile-xs", "", true));
-          }
-          const nameSpan = document.createElement("span");
-          nameSpan.style.fontWeight = "800";
-          nameSpan.innerHTML = formatRomajiHTML(m.romaji);
-          left.appendChild(nameSpan);
-
-          const right = document.createElement("div");
-          right.className = "result-row-right";
-          right.textContent = m.isSecretYakuman ? "役満" : `${m.han}翻`;
-
-          row.appendChild(left);
-          row.appendChild(right);
-          dom.clearMeldList.appendChild(row);
-        }
-
-        dom.clearBonusList.innerHTML = "";
-        for (const b of win.bonuses) {
-          const row = document.createElement("div");
-          row.className = "result-row";
-          row.innerHTML = `
-            <div class="result-row-left"><strong>${b.html}</strong></div>
-            <div class="result-row-right">${b.hanText || `${b.han}翻`}</div>
-          `;
-          dom.clearBonusList.appendChild(row);
-        }
-
-        if (win.hasOsechinko) {
-          dom.clearTotalHan.textContent = "役満（OSECHINKO）";
-        } else if (win.isTenho) {
-          dom.clearTotalHan.textContent = "役満（天和）";
-        } else {
-          dom.clearTotalHan.textContent = `${win.totalHan}翻（${win.rankName}）`;
-        }
-        dom.clearPoints.textContent = `+${win.totalPoints.toLocaleString()}点`;
-        dom.clearTotalScore.textContent = `${state.totalScore.toLocaleString()}点`;
-
-        const nextRound = state.round + 1;
-        const rawSum = remainingWall + win.totalWallBonus;
-        const capNote = rawSum > nextMaxWall ? `（上限${nextMaxWall}枚のため調整）` : "";
-        const notes = [];
-        if (win.hasOsechinko) {
-          notes.push(`※シークレット役満効果：最大山枚数が +${OSECHINKO_MAX_WALL_BOOST}枚（${nextMaxWall}枚）に増加！`);
-        } else if (win.isYakuman) {
-          notes.push(`※${win.rankName}上がりのため、次局の山上限（${nextMaxWall}枚）は減少しません。`);
-        } else if (nextMaxWall < currMaxWall) {
-          notes.push(`※サドンデス進行：次局から山上限が ${nextMaxWall}枚 に減少します。`);
-        }
-        const bonusSourceLabel = win.hasOsechinko ? "シークレット役満" : (win.isTenho ? "天和" : win.rankName);
-        dom.clearWallCalc.innerHTML = `
-          次局の山の枚数：残り <strong>${remainingWall}枚</strong> ＋ ${bonusSourceLabel}ボーナス <strong>+${win.totalWallBonus}枚</strong>
-          → <strong>${nextWallCount} / ${nextMaxWall}枚</strong> ${capNote}${notes.length ? "<br />" + notes.join("<br />") : ""}
-        `;
-
-        dom.btnNextRound.textContent = `次の局へ（${nextRound}本場）`;
-        dom.roundClearModal.classList.add("open");
-      }
-
-      function showGameOverModal() {
-        state.phase = "gameOver";
-        SoundFX.gameover();
-        dom.overTotalScore.textContent = `${state.totalScore.toLocaleString()}点`;
-        dom.overClearedRounds.textContent = `${state.clearedRounds}本場`;
-        dom.overBestRound.textContent = `${state.bestRoundScore.toLocaleString()}点`;
-        dom.gameOverModal.classList.add("open");
-      }
-
-      function handleDiscard(tileUid) {
-        if (state.phase !== "player") return;
-        const idx = state.hand.findIndex((t) => t.uid === tileUid);
-        if (idx === -1) return;
-
-        const [discarded] = state.hand.splice(idx, 1);
-        state.discards.push(discarded);
-        state.isRinshan = false;
-        state.isFirstDraw = false;
-        SoundFX.discard();
-
-        // Sort remaining hand after discarding
-        state.hand = sortHand(state.hand);
-
-        if (state.wall.length === 0) {
-          state.lastDrawnUid = null;
-          state.actions = { winEval: null, kanActions: [] };
-          renderAll();
-          showGameOverModal();
-          return;
-        }
-
-        // Drawn tile stays at the far right
-        const drawn = state.wall.shift();
-        state.hand.push(drawn);
-        state.lastDrawnUid = drawn.uid;
-
-        refreshActions();
-        renderAll();
-      }
-
-      function renderYakuReferenceTables() {
-        function fillBody(tbody, melds) {
-          tbody.innerHTML = "";
-          for (const m of melds) {
-            const tr = document.createElement("tr");
-            const tdTiles = document.createElement("td");
-            const wrap = document.createElement("div");
-            wrap.className = "meld-tiles";
-            for (const t of m.tiles) {
-              wrap.appendChild(createTileElement(t, "tile-xs"));
-            }
-            tdTiles.appendChild(wrap);
-
-            const tdRomaji = document.createElement("td");
-            tdRomaji.innerHTML = formatRomajiHTML(m.romaji);
-
-            const tdHan = document.createElement("td");
-            tdHan.textContent = `${m.han}翻`;
-
-            tr.appendChild(tdTiles);
-            tr.appendChild(tdRomaji);
-            tr.appendChild(tdHan);
-            tbody.appendChild(tr);
-          }
-        }
-        fillBody(dom.ref3Body, THREE_MELDS);
-        fillBody(dom.ref4Body, KAN_MELDS);
-        // Keep secret OSECHINKO hidden from Yaku Reference table
-        fillBody(dom.ref5Body, Object.values(KAKAN_MELDS).filter((m) => !m.isSecret));
-        dom.refDoubleTileInline.innerHTML = "";
-        dom.refDoubleTileInline.appendChild(createTileElement("D", "tile-xs"));
-        dom.refDoubleTileInline2.innerHTML = "";
-        dom.refDoubleTileInline2.appendChild(createTileElement("F", "tile-xs"));
-      }
-
-      /* ==============================
-       * 7. Button & Keyboard Bindings
-       * ============================== */
-      document.addEventListener("pointerdown", () => SoundFX.unlock(), { once: true });
-
-      dom.btnTsumo.addEventListener("click", handleTsumo);
-
-      dom.btnKan.addEventListener("click", () => {
-        if (state.phase !== "player" || state.actions.kanActions.length === 0) return;
-        if (state.actions.kanActions.length === 1) {
-          const item = state.actions.kanActions[0];
-          if (item.kind === "kakan") {
-            executeKakan(item);
-          } else {
-            executeKan(item.meld);
-          }
-        } else {
-          openKanChoicePicker();
-        }
-      });
-
-      dom.btnChoiceCancel.addEventListener("click", () => {
-        if (state.phase !== "choosing") return;
-        state.phase = "player";
-        dom.choiceBanner.classList.remove("open");
-        renderActionBar();
-        renderHand();
-      });
-
-      dom.btnNextRound.addEventListener("click", () => {
-        dom.roundClearModal.classList.remove("open");
-        state.round += 1;
-        state.maxWallSize = state.pendingNextMaxWall;
-        startRound(state.pendingNextWallCount);
-      });
-
-      dom.btnRetry.addEventListener("click", startNewGame);
-
-      dom.btnYakuList.addEventListener("click", () => {
-        dom.yakuModal.classList.add("open");
-      });
-
-      dom.btnCloseYaku.addEventListener("click", () => {
-        dom.yakuModal.classList.remove("open");
-      });
-
-      dom.yakuModal.addEventListener("click", (e) => {
-        if (e.target === dom.yakuModal) {
-          dom.yakuModal.classList.remove("open");
-        }
-      });
-
-      document.addEventListener("keydown", (e) => {
-        if (e.key === "Escape" && dom.yakuModal.classList.contains("open")) {
-          dom.yakuModal.classList.remove("open");
-        }
-      });
-
-      dom.btnSound.addEventListener("click", () => {
-        state.soundEnabled = !state.soundEnabled;
-        dom.btnSound.textContent = state.soundEnabled ? "🔊 音ON" : "🔇 音OFF";
-      });
-
-      // Expose pure logic hooks for automated verification
-      window.__MAHJONG_LOGIC__ = {
-        TILES,
-        TILE_TYPES,
-        ALL_TILE_TYPES,
-        TILE_COLORS,
-        AUDIO_FILES,
-        BASE_DECK_COUNTS,
-        INITIAL_WALL_SIZE,
-        BASE_MAX_WALL_SIZE,
-        MIN_MAX_WALL_SIZE,
-        SECRET_START_ROUND,
-        SECRET_TILE_PROB,
-        computeNextMaxWall,
-        getMeldBaseGroup,
-        evaluateHanTier,
-        THREE_MELDS,
-        KAN_MELDS,
-        KAKAN_MELDS,
-        createRoundDeck,
-        rollNkoDiceType,
-        sortHand,
-        findBestWinEvaluation,
-        getAvailableKans,
-        getAvailableKakans,
-        drawRandomTileOutsideWall,
-        computeNextWallCount
-      };
-
-      // Boot game
-      renderYakuReferenceTables();
-      startNewGame();
-    })();
-  </script>
+  <script src="./assets/vendor/three.min.js"></script>
+  <script src="./js/game-logic.js"></script>
+  <script src="./js/tile-assets.js"></script>
+  <script src="./js/bgm-engine.js"></script>
+  <script src="./js/renderer-3d.js"></script>
+  <script src="./js/renderer-lite.js"></script>
+  <script src="./js/main.js"></script>
 </body>
 </html>
