@@ -3,9 +3,9 @@
 
   /**
    * 3D Mahjong Tabletop Renderer (Three.js r149 UMD).
-   * - Analytical frustum camera fitting for both desktop landscape and mobile portrait/landscape viewports.
-   * - Adaptive table layout per orientation so hand, discards, and bottom-right vertical kan melds never clip.
-   * - Authentic Mahjong tile geometry: rounded bevelled 2-piece ExtrudeGeometry (ivory/dora front + orange back) + carved bumpMap face.
+   * - Anti-glare matte tile materials & calibrated lighting so yellow/gold/pale tiles stay razor-sharp.
+   * - Standing hand tiles (~68 deg above table) with hinge-accurate Tsumo Reveal (倒牌) animation.
+   * - Strict unified layoutHandTiles() pitch calculation preventing Kan-discard overlap bugs.
    */
 
   const {
@@ -17,8 +17,8 @@
   const TILE_W = 1.18;
   const TILE_H = 1.60;
   const TILE_D = 0.86;
-  const STAND_TILT_X = -Math.PI * 0.34; // ~28.8 deg above table horizontal -> faces camera cleanly
-  const CAMERA_ELEV_RAD = (50 * Math.PI) / 180;
+  const STAND_TILT_X = -Math.PI * (22 / 180); // ~68 deg above table horizontal (authentic standing Mahjong angle)
+  const CAMERA_ELEV_RAD = (39 * Math.PI) / 180; // 39 deg elevation: shows standing faces cleanly alongside river/melds
 
   const FELT_TEXTURE_SIZE = 512;
 
@@ -127,6 +127,11 @@
     return tex;
   }
 
+  function standingBaseY(tiltX) {
+    const theta = Math.abs(tiltX);
+    return (TILE_H * 0.5) * Math.cos(theta) + (TILE_D * 0.5) * Math.sin(theta);
+  }
+
   class TableRenderer3D {
     constructor() {
       this.THREE = null;
@@ -155,13 +160,17 @@
       this.touchSelectedUid = null;
       this.interactive = false;
       this.prevDiscardCount = 0;
-      this.tileFlights = [];
+
+      // Separate hand and discard flight arrays so Kan re-layout cancels stale hand moves cleanly
+      this.handFlights = [];
+      this.discardFlights = [];
+      this.tsumoRevealAnim = null;
 
       this.isPortrait = false;
       this.lastViewState = null;
 
-      this.baseCamPos = { x: 0.45, y: 11.4, z: 9.6 };
-      this.baseCamTarget = { x: 0.45, y: 0.0, z: 1.25 };
+      this.baseCamPos = { x: 0.45, y: 10.0, z: 12.6 };
+      this.baseCamTarget = { x: 0.45, y: 0.0, z: 1.1 };
       this.shakeTimeLeft = 0;
 
       this.rafId = null;
@@ -216,26 +225,27 @@
         this.renderer.outputEncoding = THREE.sRGBEncoding;
       }
       this.renderer.toneMapping = THREE.LinearToneMapping;
-      this.renderer.toneMappingExposure = 1.0;
+      this.renderer.toneMappingExposure = 0.96;
 
       this.container.innerHTML = "";
       this.container.appendChild(this.renderer.domElement);
 
-      const ambient = new THREE.AmbientLight(0xeef4f0, 0.56);
+      // Calibrated anti-glare matte lighting so yellow/amber/pale tiles remain vivid without washout
+      const ambient = new THREE.AmbientLight(0xeef4f0, 0.62);
       this.scene.add(ambient);
 
-      const spot = new THREE.SpotLight(0xfafcff, 1.95, 50, Math.PI * 0.44, 0.62, 1.0);
+      const spot = new THREE.SpotLight(0xf6f8fa, 1.45, 52, Math.PI * 0.44, 0.68, 1.0);
       spot.position.set(0.0, 15.5, 2.5);
       spot.target.position.set(0.0, 0.0, 1.0);
       spot.castShadow = true;
       spot.shadow.mapSize.set(1024, 1024);
       spot.shadow.camera.near = 4;
-      spot.shadow.camera.far = 30;
+      spot.shadow.camera.far = 32;
       spot.shadow.bias = -0.0005;
       this.scene.add(spot);
       this.scene.add(spot.target);
 
-      const frontFill = new THREE.DirectionalLight(0xffffff, 0.62);
+      const frontFill = new THREE.DirectionalLight(0xf8fafc, 0.36);
       frontFill.position.set(0.4, 7.5, 11.0);
       this.scene.add(frontFill);
 
@@ -243,7 +253,7 @@
       this.scene.add(this.tableGroup);
 
       const feltTex = createMatteFeltTexture(THREE);
-      const feltGeo = new THREE.BoxGeometry(19.2, 0.4, 15.2);
+      const feltGeo = new THREE.BoxGeometry(19.6, 0.4, 15.4);
       const feltMat = new THREE.MeshStandardMaterial({
         map: feltTex,
         roughness: 0.96,
@@ -257,13 +267,13 @@
       const rimMat = new THREE.MeshStandardMaterial({
         color: 0x111816,
         roughness: 0.88,
-        metalness: 0.06
+        metalness: 0.05
       });
       const rimBars = [
-        { size: [20.4, 0.62, 0.6], pos: [0, -0.02, -7.9] },
-        { size: [20.4, 0.62, 0.6], pos: [0, -0.02, 7.9] },
-        { size: [0.6, 0.62, 15.2], pos: [-9.9, -0.02, 0] },
-        { size: [0.6, 0.62, 15.2], pos: [9.9, -0.02, 0] }
+        { size: [20.8, 0.62, 0.6], pos: [0, -0.02, -8.0] },
+        { size: [20.8, 0.62, 0.6], pos: [0, -0.02, 8.0] },
+        { size: [0.6, 0.62, 15.4], pos: [-10.1, -0.02, 0] },
+        { size: [0.6, 0.62, 15.4], pos: [10.1, -0.02, 0] }
       ];
       for (const r of rimBars) {
         const m = new THREE.Mesh(new THREE.BoxGeometry(...r.size), rimMat);
@@ -294,10 +304,6 @@
       domEl.addEventListener("pointerleave", this._onPointerLeave);
     }
 
-    /**
-     * Analytical frustum camera solver: computes exact camera distance D so the full board width
-     * and depth always fit inside both ultra-narrow mobile portrait and wide desktop viewports.
-     */
     _handleResize() {
       if (!this.renderer || !this.camera || !this.container) return;
       const w = this.container.clientWidth || window.innerWidth;
@@ -313,9 +319,9 @@
       this.camera.updateProjectionMatrix();
 
       const targetX = this.isPortrait ? 0.0 : 0.45;
-      const targetZ = this.isPortrait ? 0.70 : 1.25;
-      const reqHalfW = this.isPortrait ? 6.35 : 8.45;
-      const reqHalfH = this.isPortrait ? 6.60 : 5.80;
+      const targetZ = this.isPortrait ? 0.80 : 1.10;
+      const reqHalfW = this.isPortrait ? 6.45 : 8.50;
+      const reqHalfH = this.isPortrait ? 6.45 : 5.65;
 
       const dirY = Math.sin(CAMERA_ELEV_RAD);
       const dirZ = Math.cos(CAMERA_ELEV_RAD);
@@ -325,7 +331,7 @@
       const deltaHand = (5.05 - targetZ) * dirZ;
       const distW = (reqHalfW / tanHalfH) + deltaHand;
       const distH = reqHalfH / tanHalfV;
-      const dist = Math.max(distW, distH, 14.5);
+      const dist = Math.max(distW, distH, 15.2);
 
       this.baseCamTarget = { x: targetX, y: 0.0, z: targetZ };
       this.baseCamPos = {
@@ -421,13 +427,13 @@
       if (!bodySet) {
         const frontMat = new THREE.MeshStandardMaterial({
           color: new THREE.Color(pal.side),
-          roughness: isGold ? 0.36 : 0.72,
-          metalness: isGold ? 0.62 : 0.03
+          roughness: isGold ? 0.45 : 0.80,
+          metalness: isGold ? 0.45 : 0.01
         });
         const backMat = new THREE.MeshStandardMaterial({
           color: new THREE.Color(pal.back),
-          roughness: isGold ? 0.40 : 0.64,
-          metalness: isGold ? 0.54 : 0.04
+          roughness: isGold ? 0.46 : 0.72,
+          metalness: isGold ? 0.40 : 0.02
         });
         bodySet = { frontMat, backMat };
         this.bodyMatCache.set(bodyKey, bodySet);
@@ -448,8 +454,8 @@
         map: faceTex,
         bumpMap: bumpTex,
         bumpScale: 0.04,
-        roughness: isGold ? 0.34 : 0.76,
-        metalness: isGold ? 0.58 : 0.02
+        roughness: isGold ? 0.42 : 0.84,
+        metalness: isGold ? 0.42 : 0.01
       });
 
       const entry = {
@@ -497,8 +503,7 @@
       }
 
       const doraType = viewState.doraType;
-      this.tileFlights = [];
-      this._syncHand(
+      this.layoutHandTiles(
         viewState.hand,
         viewState.lastDrawnUid,
         doraType,
@@ -509,36 +514,53 @@
       this._syncMelds(viewState.melds, doraType);
     }
 
-    _syncHand(hand, lastDrawnUid, doraType, animateDrawUid, preserveDrawnGap) {
+    /**
+     * Recalculate every hand tile X coordinate strictly from the logical `hand` array.
+     * Cancels any stale hand flight tweens so Kan/Kakan never leaves index 0 overlapping index 1.
+     */
+    layoutHandTiles(hand, lastDrawnUid, doraType, animateDrawUid, preserveDrawnGap) {
+      // Cancel all existing hand animations and reveal state cleanly before recomputing slots
+      this.handFlights = [];
+      if (this.tsumoRevealAnim && this.tsumoRevealAnim.resolve) {
+        const res = this.tsumoRevealAnim.resolve;
+        this.tsumoRevealAnim = null;
+        res();
+      }
+
       const prevPositions = new Map(this.handPosCache);
       this.handPosCache.clear();
       this._clearGroup(this.handGroup);
       this.handMeshes = [];
 
-      const count = hand.length;
-      if (count === 0) return;
+      const totalCount = hand.length;
+      if (totalCount === 0) return;
 
-      const stepX = this.isPortrait ? 1.22 : 1.24;
-      const hasDrawnGap = preserveDrawnGap || (lastDrawnUid !== null && hand.some((t) => t && t.uid === lastDrawnUid));
+      const tilePitch = TILE_W * 1.06; // Guaranteed minimum clear spacing between adjacent tiles
+      const lastSlotIdx = totalCount - 1;
+      const lastTile = hand[lastSlotIdx];
+      const hasDrawnGap = Boolean(
+        preserveDrawnGap || (lastDrawnUid !== null && lastTile && lastTile.uid === lastDrawnUid)
+      );
       const gapOffset = hasDrawnGap ? TILE_W * 0.44 : 0;
-      const totalSpan = (count - 1) * stepX + gapOffset;
       const centerShiftX = this.isPortrait ? 0.0 : -1.15;
-      const startX = -totalSpan * 0.5 + centerShiftX;
 
-      const theta = Math.abs(STAND_TILT_X);
-      const baseY = (TILE_H * 0.5) * Math.cos(theta) + (TILE_D * 0.5) * Math.sin(theta);
+      const baseY = standingBaseY(STAND_TILT_X);
       const baseZ = 5.05;
 
-      for (let i = 0; i < count; i++) {
+      for (let i = 0; i < totalCount; i++) {
         const tile = hand[i];
         if (!tile) continue;
 
         const isDora = Boolean(doraType && tile.type === doraType);
-        const isLastSlot = i === count - 1;
-        const isDrawn = (tile.uid === lastDrawnUid) || (preserveDrawnGap && isLastSlot);
+        // Only the rightmost slot (i === totalCount - 1) receives the tsumo gap
+        const isDrawnSlot = hasDrawnGap && i === lastSlotIdx;
         const mesh = this._createTileMesh(tile.type, isDora);
 
-        const targetX = startX + i * stepX + (isDrawn ? gapOffset : 0);
+        const targetX = (i - (totalCount - 1) * 0.5) * tilePitch
+          + centerShiftX
+          - (hasDrawnGap ? gapOffset * 0.5 : 0)
+          + (isDrawnSlot ? gapOffset : 0);
+
         mesh.rotation.set(STAND_TILT_X, 0, 0);
         mesh.userData = {
           uid: tile.uid,
@@ -550,14 +572,14 @@
 
         if (animateDrawUid && tile.uid === animateDrawUid) {
           const sx = targetX + 0.55;
-          const sy = baseY + 1.5;
+          const sy = baseY + 1.45;
           const sz = baseZ - 1.15;
           mesh.position.set(sx, sy, sz);
-          this.tileFlights.push({
+          this.handFlights.push({
             mesh,
             startPos: { x: sx, y: sy, z: sz },
             endPos: { x: targetX, y: baseY, z: baseZ },
-            arcHeight: 0.25,
+            arcHeight: 0.24,
             t: 0,
             duration: 0.23
           });
@@ -565,7 +587,7 @@
           const prev = prevPositions.get(tile.uid);
           if (prev && Math.abs(prev.x - targetX) > 0.02) {
             mesh.position.set(prev.x, baseY, baseZ);
-            this.tileFlights.push({
+            this.handFlights.push({
               mesh,
               startPos: { x: prev.x, y: baseY, z: baseZ },
               endPos: { x: targetX, y: baseY, z: baseZ },
@@ -583,10 +605,37 @@
       }
     }
 
+    /**
+     * Tsumo Reveal (倒牌) animation: all standing hand tiles fall flat onto the felt with subtle bounce.
+     */
+    playTsumoReveal() {
+      return new Promise((resolve) => {
+        if (this.handMeshes.length === 0) {
+          resolve();
+          return;
+        }
+        this.handFlights = [];
+        this.hoveredUid = null;
+        this.touchSelectedUid = null;
+        for (const mesh of this.handMeshes) {
+          mesh.userData.curLift = 0;
+          mesh.position.y = mesh.userData.baseY;
+        }
+        this.tsumoRevealAnim = {
+          t: 0,
+          duration: 0.32,
+          startRot: STAND_TILT_X,
+          endRot: -Math.PI * 0.5,
+          resolve
+        };
+      });
+    }
+
     _syncDiscards(discards, doraType) {
       const newDiscardAdded = discards.length === this.prevDiscardCount + 1;
       this.prevDiscardCount = discards.length;
 
+      this.discardFlights = [];
       this._clearGroup(this.discardGroup);
 
       const scale = this.isPortrait ? 0.68 : 0.72;
@@ -613,7 +662,7 @@
         if (newDiscardAdded && i === discards.length - 1) {
           const from = this.lastDiscardedStartPos || { x: tx, y: flatY + 1.2, z: tz + 2.2 };
           mesh.position.set(from.x, from.y, from.z);
-          this.tileFlights.push({
+          this.discardFlights.push({
             mesh,
             startPos: { x: from.x, y: from.y, z: from.z },
             endPos: { x: tx, y: flatY, z: tz },
@@ -639,7 +688,6 @@
       const hFlat = TILE_H * scale;
       const gap = 0.045;
 
-      // Placed prominently bottom-right in front; ALL tiles remain vertical (zero 90-deg rotation)
       const anchorRightX = this.isPortrait ? 5.65 : 8.25;
       const baseZ = this.isPortrait ? 2.95 : 4.65;
       const rowStepZ = -(hFlat * 1.14);
@@ -668,6 +716,20 @@
       this.shakeTimeLeft = 0.44;
     }
 
+    _stepFlightArray(arr, dt) {
+      for (let i = arr.length - 1; i >= 0; i--) {
+        const f = arr[i];
+        f.t = Math.min(1, f.t + dt / f.duration);
+        const e = 1 - Math.pow(1 - f.t, 3);
+        f.mesh.position.x = f.startPos.x + (f.endPos.x - f.startPos.x) * e;
+        f.mesh.position.z = f.startPos.z + (f.endPos.z - f.startPos.z) * e;
+        f.mesh.position.y = f.startPos.y + (f.endPos.y - f.startPos.y) * e + Math.sin(f.t * Math.PI) * f.arcHeight;
+        if (f.t >= 1) {
+          arr.splice(i, 1);
+        }
+      }
+    }
+
     _animate(now) {
       if (this.disposed) return;
       this.rafId = requestAnimationFrame(this._tick);
@@ -675,24 +737,40 @@
       const dt = Math.min(0.05, Math.max(0.001, (now - this.lastTime) * 0.001));
       this.lastTime = now;
 
-      const activeUid = this.hoveredUid !== null ? this.hoveredUid : this.touchSelectedUid;
-      for (const mesh of this.handMeshes) {
-        const targetLift = (this.interactive && mesh.userData.uid === activeUid) ? 0.34 : 0;
-        mesh.userData.curLift += (targetLift - mesh.userData.curLift) * Math.min(1, dt * 16);
-        mesh.position.y = mesh.userData.baseY + mesh.userData.curLift;
+      if (this.tsumoRevealAnim) {
+        const anim = this.tsumoRevealAnim;
+        anim.t = Math.min(anim.duration, anim.t + dt);
+        const p = anim.t / anim.duration;
+        let ease;
+        if (p < 0.78) {
+          const u = p / 0.78;
+          ease = u * u;
+        } else {
+          const u = (p - 0.78) / 0.22;
+          ease = 1.0 - Math.sin(u * Math.PI) * 0.07;
+        }
+        const curRot = anim.startRot + (anim.endRot - anim.startRot) * ease;
+        const curY = standingBaseY(curRot);
+        for (const mesh of this.handMeshes) {
+          mesh.rotation.x = curRot;
+          mesh.position.y = curY;
+        }
+        if (p >= 1) {
+          const done = anim.resolve;
+          this.tsumoRevealAnim = null;
+          done();
+        }
+      } else {
+        const activeUid = this.hoveredUid !== null ? this.hoveredUid : this.touchSelectedUid;
+        for (const mesh of this.handMeshes) {
+          const targetLift = (this.interactive && mesh.userData.uid === activeUid) ? 0.34 : 0;
+          mesh.userData.curLift += (targetLift - mesh.userData.curLift) * Math.min(1, dt * 16);
+          mesh.position.y = mesh.userData.baseY + mesh.userData.curLift;
+        }
+        this._stepFlightArray(this.handFlights, dt);
       }
 
-      for (let i = this.tileFlights.length - 1; i >= 0; i--) {
-        const f = this.tileFlights[i];
-        f.t = Math.min(1, f.t + dt / f.duration);
-        const e = 1 - Math.pow(1 - f.t, 3);
-        f.mesh.position.x = f.startPos.x + (f.endPos.x - f.startPos.x) * e;
-        f.mesh.position.z = f.startPos.z + (f.endPos.z - f.startPos.z) * e;
-        f.mesh.position.y = f.startPos.y + (f.endPos.y - f.startPos.y) * e + Math.sin(f.t * Math.PI) * f.arcHeight;
-        if (f.t >= 1) {
-          this.tileFlights.splice(i, 1);
-        }
-      }
+      this._stepFlightArray(this.discardFlights, dt);
 
       if (this.shakeTimeLeft > 0) {
         this.shakeTimeLeft = Math.max(0, this.shakeTimeLeft - dt);

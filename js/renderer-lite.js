@@ -4,7 +4,6 @@
   /**
    * Lightweight Pseudo-3D CSS Fallback Renderer.
    * Activated automatically if WebGL or THREE fails to initialize.
-   * Supports blank discard slots, vertical bottom-right melds, and draw motion.
    */
 
   const { createTileElement } = NS.TileAssets;
@@ -58,7 +57,6 @@
         this.riverEl.appendChild(createTileElement(tile.type, "tile-sm", "", isDora));
       }
 
-      // All Kan meld tiles oriented upright (no 90-deg rotation), bottom-right
       this.meldsEl.innerHTML = "";
       for (const m of melds) {
         const row = document.createElement("div");
@@ -71,10 +69,16 @@
       }
 
       this.handEl.innerHTML = "";
+      this.handEl.classList.remove("revealed");
       const lastIdx = hand.length - 1;
+      const lastTile = hand[lastIdx];
+      const hasDrawnGap = Boolean(
+        preserveDrawnGap || (lastDrawnUid !== null && lastTile && lastTile.uid === lastDrawnUid)
+      );
+
       for (let i = 0; i < hand.length; i++) {
         const tile = hand[i];
-        const isDrawnSlot = (tile && tile.uid === lastDrawnUid) || (preserveDrawnGap && i === lastIdx);
+        const isDrawnSlot = hasDrawnGap && i === lastIdx;
         if (!tile) {
           const blank = document.createElement("div");
           blank.className = `hand-tile-blank${isDrawnSlot ? " drawn" : ""}`;
@@ -108,6 +112,17 @@
         }
         this.handEl.appendChild(el);
       }
+    }
+
+    playTsumoReveal() {
+      return new Promise((resolve) => {
+        if (!this.handEl) {
+          resolve();
+          return;
+        }
+        this.handEl.classList.add("revealed");
+        window.setTimeout(resolve, 320);
+      });
     }
 
     triggerShake() {

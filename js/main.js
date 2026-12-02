@@ -7,7 +7,6 @@
     KAKAN_MELDS,
     INITIAL_WALL_SIZE,
     BASE_MAX_WALL_SIZE,
-    OSECHINKO_MAX_WALL_BOOST,
     createTile,
     sortHand,
     createRoundDeck,
@@ -22,6 +21,8 @@
     isHandTenpai,
     registerGlobalLogicDebug
   } = NS.Logic;
+
+  const { chooseKanAction, chooseDiscardUid } = NS.CpuAI;
 
   const {
     injectTileSvgDefs,
@@ -60,13 +61,16 @@
     lastDrawnUid: null,
     preserveDrawnGap: false,
     isRinshan: false,
-    isFirstDraw: false,
-    phase: "player",
+    phase: "title", // 'title' | 'player' | 'animating' | 'choosing' | 'roundClear' | 'gameOver'
+    playMode: "manual", // 'manual' | 'auto'
+    autoSpeed: 1,       // 1 | 2
+    paused: false,
+    runId: 0,           // Monotonic generation token to abort stale async flows on restart/title return
     isTenpai: false,
     popupDismissed: false,
+    pendingConfirmAction: null,
     actions: {
       winEval: null,
-      noYakuComplete: false,
       kanActions: []
     },
     pendingNextWallCount: INITIAL_WALL_SIZE,
@@ -78,6 +82,9 @@
   const dom = {
     appShell: document.getElementById("appShell"),
     stageViewport: document.getElementById("stageViewport"),
+    pinchOverlay: document.getElementById("pinchOverlay"),
+    finalPhaseAura: document.getElementById("finalPhaseAura"),
+    finalPhaseBanner: document.getElementById("finalPhaseBanner"),
     hudRound: document.getElementById("hudRound"),
     hudScore: document.getElementById("hudScore"),
     hudWall: document.getElementById("hudWall"),
@@ -85,7 +92,9 @@
     wallMeterFill: document.getElementById("wallMeterFill"),
     hudDoraSlot: document.getElementById("hudDoraSlot"),
     tenpaiIndicator: document.getElementById("tenpaiIndicator"),
-    noYakuNotice: document.getElementById("noYakuNotice"),
+    autoControls: document.getElementById("autoControls"),
+    btnAutoSpeed: document.getElementById("btnAutoSpeed"),
+    btnMenu: document.getElementById("btnMenu"),
     actionPopup: document.getElementById("actionPopup"),
     btnTsumo: document.getElementById("btnTsumo"),
     btnKan: document.getElementById("btnKan"),
@@ -94,6 +103,11 @@
     choiceTitle: document.getElementById("choiceTitle"),
     choiceList: document.getElementById("choiceList"),
     btnChoiceCancel: document.getElementById("btnChoiceCancel"),
+    titleScreen: document.getElementById("titleScreen"),
+    titleEmblem: document.getElementById("titleEmblem"),
+    btnStartManual: document.getElementById("btnStartManual"),
+    btnStartAuto: document.getElementById("btnStartAuto"),
+    btnTitleYaku: document.getElementById("btnTitleYaku"),
     diceOverlay: document.getElementById("diceOverlay"),
     diceBannerTitle: document.getElementById("diceBannerTitle"),
     diceSubtitle: document.getElementById("diceSubtitle"),
@@ -113,6 +127,18 @@
     overClearedRounds: document.getElementById("overClearedRounds"),
     overBestRound: document.getElementById("overBestRound"),
     btnRetry: document.getElementById("btnRetry"),
+    menuModal: document.getElementById("menuModal"),
+    btnMenuClose: document.getElementById("btnMenuClose"),
+    btnMenuSound: document.getElementById("btnMenuSound"),
+    menuBgmSlider: document.getElementById("menuBgmSlider"),
+    menuSeSlider: document.getElementById("menuSeSlider"),
+    menuConfirmBox: document.getElementById("menuConfirmBox"),
+    menuConfirmText: document.getElementById("menuConfirmText"),
+    btnMenuConfirmNo: document.getElementById("btnMenuConfirmNo"),
+    btnMenuConfirmYes: document.getElementById("btnMenuConfirmYes"),
+    btnMenuYaku: document.getElementById("btnMenuYaku"),
+    btnMenuRestart: document.getElementById("btnMenuRestart"),
+    btnMenuTitle: document.getElementById("btnMenuTitle"),
     yakuModal: document.getElementById("yakuModal"),
     ref3Body: document.getElementById("ref3Body"),
     ref4Body: document.getElementById("ref4Body"),
@@ -124,10 +150,7 @@
     refIpekoCond: document.getElementById("refIpekoCond"),
     refDoubleTileInline: document.getElementById("refDoubleTileInline"),
     refDoubleTileInline2: document.getElementById("refDoubleTileInline2"),
-    btnYakuList: document.getElementById("btnYakuList"),
-    btnCloseYaku: document.getElementById("btnCloseYaku"),
-    btnSound: document.getElementById("btnSound"),
-    bgmVolumeSlider: document.getElementById("bgmVolumeSlider")
+    btnCloseYaku: document.getElementById("btnCloseYaku")
   };
 
   let renderer = null;
@@ -136,9 +159,36 @@
     return new Promise((resolve) => window.setTimeout(resolve, ms));
   }
 
+  /**
+   * Wait duration while respecting menu pause state and runId cancellation.
+   */
+  async function waitPausableMs(ms, runId) {
+    let elapsed = 0;
+    const step = 40;
+    while (elapsed < ms) {
+      if (state.runId !== runId) return false;
+      await waitMs(step);
+      if (state.runId !== runId) return false;
+      if (!state.paused) {
+        elapsed += step * (state.playMode === "auto" ? state.autoSpeed : 1);
+      }
+    }
+    return true;
+  }
+
+  function renderAudioMenuUI() {
+    dom.btnMenuSound.textContent = SoundFX.soundEnabled ? "音ON" : "ミュート";
+    dom.menuBgmSlider.value = String(Math.round(SoundFX.bgmVolume * 100));
+    dom.menuSeSlider.value = String(Math.round(SoundFX.seVolume * 100));
+  }
+
   function renderHUD() {
     dom.hudRound.textContent = `${state.round}本場`;
     dom.hudScore.textContent = `${state.totalScore.toLocaleString()}点`;
+
+    const isFinalPhase = state.round >= 20 && state.phase !== "title";
+    dom.appShell.classList.toggle("final-phase", isFinalPhase);
+    SoundFX.setFinalPhase(isFinalPhase);
 
     const w = state.wall.length;
     const currentMaxWall = state.maxWallSize;
@@ -146,10 +196,18 @@
     dom.wallMeterFill.style.width = `${Math.max(0, Math.min(100, (w / Math.max(1, currentMaxWall)) * 100))}%`;
 
     dom.wallCard.classList.remove("warn", "critical");
-    if (w <= 5) {
-      dom.wallCard.classList.add("critical");
-    } else if (w <= 10) {
-      dom.wallCard.classList.add("warn");
+    dom.pinchOverlay.classList.remove("pinch-low", "pinch-last");
+
+    if (state.phase !== "title" && state.phase !== "roundClear" && state.phase !== "gameOver") {
+      if (w <= 1) {
+        dom.wallCard.classList.add("critical");
+        dom.pinchOverlay.classList.add("pinch-last");
+      } else if (w <= 5) {
+        dom.wallCard.classList.add("critical");
+        dom.pinchOverlay.classList.add("pinch-low");
+      } else if (w <= 10) {
+        dom.wallCard.classList.add("warn");
+      }
     }
 
     dom.hudDoraSlot.innerHTML = "";
@@ -166,17 +224,17 @@
     const showTenpai = state.isTenpai && (state.phase === "player" || state.phase === "choosing");
     dom.tenpaiIndicator.classList.toggle("active", showTenpai);
     SoundFX.setTenpai(state.isTenpai && state.phase === "player");
+
+    dom.autoControls.classList.toggle("active", state.playMode === "auto" && state.phase !== "title");
+    dom.btnAutoSpeed.textContent = `${state.autoSpeed}x`;
   }
 
   function renderActionPopup() {
-    const isPlayer = state.phase === "player";
-    const canTsumo = isPlayer && state.actions.winEval !== null;
-    const canKan = isPlayer && state.actions.kanActions.length > 0;
-    const noYaku = isPlayer && state.actions.noYakuComplete;
+    const canManualAct = state.phase === "player" && state.playMode === "manual" && !state.paused;
+    const canTsumo = canManualAct && state.actions.winEval !== null;
+    const canKan = canManualAct && state.actions.kanActions.length > 0;
 
-    dom.noYakuNotice.classList.toggle("active", noYaku);
-
-    if (!isPlayer || state.popupDismissed || (!canTsumo && !canKan)) {
+    if (!canManualAct || state.popupDismissed || (!canTsumo && !canKan)) {
       dom.actionPopup.classList.remove("open");
       dom.btnTsumo.style.display = "none";
       dom.btnKan.style.display = "none";
@@ -192,6 +250,7 @@
 
   function syncBoard(animateDrawUid = null) {
     if (!renderer) return;
+    const manualInteractive = state.phase === "player" && state.playMode === "manual" && !state.paused;
     renderer.syncState({
       hand: state.hand,
       discards: state.discards,
@@ -200,7 +259,7 @@
       preserveDrawnGap: state.preserveDrawnGap,
       animateDrawUid,
       doraType: state.doraType,
-      interactive: state.phase === "player"
+      interactive: manualInteractive
     });
   }
 
@@ -217,11 +276,9 @@
       state.melds,
       state.wall.length,
       state.isRinshan,
-      state.isFirstDraw,
       state.doraType
     );
     state.actions.winEval = res.best;
-    state.actions.noYakuComplete = res.hasCompletedShape && res.best === null;
 
     const kans = getAvailableKans(cleanHand, state.melds).map((meld) => ({
       kind: "kan",
@@ -241,17 +298,33 @@
       state.melds,
       state.wall.length,
       state.doraType,
-      state.isRinshan,
-      state.isFirstDraw
+      state.isRinshan
     );
   }
 
-  /**
-   * 2D centered popup dice overlay matched to the serious dark matte aesthetic.
-   */
-  function playNkoDice(mode = "DORA", predeterminedType = null) {
+  function playFinalPhaseBanner(runId) {
+    return new Promise((resolve) => {
+      if (state.runId !== runId) {
+        resolve();
+        return;
+      }
+      dom.finalPhaseBanner.classList.remove("active");
+      void dom.finalPhaseBanner.offsetWidth;
+      dom.finalPhaseBanner.classList.add("active");
+      window.setTimeout(() => {
+        dom.finalPhaseBanner.classList.remove("active");
+        resolve();
+      }, 1900);
+    });
+  }
+
+  function playNkoDice(mode = "DORA", predeterminedType = null, runId = state.runId) {
     const resultType = predeterminedType || rollNkoDiceType();
     const target = DICE_TARGET_ROTATIONS[resultType];
+    const isAuto = state.playMode === "auto";
+    const rollMs = isAuto ? Math.round(850 / state.autoSpeed) : 850;
+    const landMs = isAuto ? Math.round(840 / state.autoSpeed) : 840;
+    const doneMs = isAuto ? Math.round(1050 / state.autoSpeed) : 1100;
 
     return new Promise((resolve) => {
       let settled = false;
@@ -279,7 +352,7 @@
       dom.diceOverlay.classList.add("active");
       void dom.diceCube.offsetWidth;
 
-      dom.diceCube.style.transition = "transform 0.85s cubic-bezier(0.16, 0.88, 0.22, 1)";
+      dom.diceCube.style.transition = `transform ${rollMs}ms cubic-bezier(0.16, 0.88, 0.22, 1)`;
       dom.diceCube.style.transform = `rotateX(${finalRx}deg) rotateY(${finalRy}deg)`;
       SoundFX.diceRoll();
 
@@ -292,7 +365,7 @@
         if (wasSkipped) {
           dom.diceCube.style.transition = "none";
           dom.diceCube.style.transform = `rotateX(${finalRx}deg) rotateY(${finalRy}deg)`;
-          SoundFX.diceLand();
+          if (state.runId === runId) SoundFX.diceLand();
         }
         dom.diceOverlay.classList.remove("active", "landed", "mode-dora", "mode-rinshan");
         resolve(resultType);
@@ -305,25 +378,28 @@
       dom.diceOverlay.addEventListener("click", onSkip);
 
       landTimer = window.setTimeout(() => {
-        if (settled) return;
+        if (settled || state.runId !== runId) return;
         dom.diceOverlay.classList.add("landed");
         SoundFX.diceLand();
-      }, 840);
+      }, landMs);
 
       doneTimer = window.setTimeout(() => {
         finish(false);
-      }, 1100);
+      }, doneMs);
     });
   }
 
-  function playCutIn(romajiText, audioKey, variant = "kan") {
+  function playCutIn(romajiText, audioKey, variant = "kan", runId = state.runId) {
     return new Promise((resolve) => {
+      if (state.runId !== runId) {
+        resolve();
+        return;
+      }
       dom.cutinRomaji.textContent = romajiText;
 
-      dom.cutinOverlay.classList.remove("active", "tenho", "secret", "yakuman");
+      dom.cutinOverlay.classList.remove("active", "secret", "yakuman");
       void dom.cutinOverlay.offsetWidth;
 
-      if (variant === "tenho") dom.cutinOverlay.classList.add("tenho");
       if (variant === "secret") dom.cutinOverlay.classList.add("secret");
       if (variant === "yakuman") dom.cutinOverlay.classList.add("yakuman");
       dom.cutinOverlay.classList.add("active");
@@ -334,18 +410,19 @@
       SoundFX.playCutinVoice(audioKey, romajiText, isHeavy);
 
       window.setTimeout(() => {
-        dom.cutinOverlay.classList.remove("active", "tenho", "secret", "yakuman");
+        dom.cutinOverlay.classList.remove("active", "secret", "yakuman");
         resolve();
       }, 1380);
     });
   }
 
-  async function startRound(wallSize) {
+  async function startRound(wallSize, runId = state.runId) {
+    if (state.runId !== runId) return;
+
     state.phase = "animating";
     state.discards = [];
     state.melds = [];
     state.isRinshan = false;
-    state.isFirstDraw = true;
     state.isTenpai = false;
     state.popupDismissed = false;
     state.preserveDrawnGap = false;
@@ -360,18 +437,34 @@
     state.hand.push(drawn);
     state.lastDrawnUid = drawn.uid;
 
-    state.actions = { winEval: null, noYakuComplete: false, kanActions: [] };
+    state.actions = { winEval: null, kanActions: [] };
     renderAll(drawn.uid);
-    await waitMs(220);
 
-    const doraResult = await playNkoDice("DORA");
+    if (state.round === 20) {
+      await playFinalPhaseBanner(runId);
+      if (state.runId !== runId) return;
+    }
+
+    if (!(await waitPausableMs(220, runId))) return;
+
+    const doraResult = await playNkoDice("DORA", null, runId);
+    if (state.runId !== runId) return;
+
     state.doraType = doraResult;
     state.phase = "player";
     refreshActions();
     renderAll(null);
+
+    if (state.playMode === "auto") {
+      scheduleAutoStep(runId);
+    }
   }
 
-  function startNewGame() {
+  function startNewGame(mode = state.playMode) {
+    state.runId += 1;
+    const myRunId = state.runId;
+    state.playMode = mode;
+    state.paused = false;
     state.round = 0;
     state.clearedRounds = 0;
     state.totalScore = 0;
@@ -379,17 +472,53 @@
     state.maxWallSize = BASE_MAX_WALL_SIZE;
     state.pendingNextWallCount = INITIAL_WALL_SIZE;
     state.pendingNextMaxWall = BASE_MAX_WALL_SIZE;
+
+    dom.titleScreen.classList.remove("open");
+    dom.menuModal.classList.remove("open");
+    dom.menuConfirmBox.classList.remove("open");
     dom.roundClearModal.classList.remove("open");
     dom.gameOverModal.classList.remove("open");
-    startRound(INITIAL_WALL_SIZE);
+    dom.diceOverlay.classList.remove("active", "landed", "mode-dora", "mode-rinshan");
+    dom.cutinOverlay.classList.remove("active", "secret", "yakuman");
+    dom.finalPhaseBanner.classList.remove("active");
+
+    startRound(INITIAL_WALL_SIZE, myRunId);
   }
 
-  async function executeKan(kanDef) {
+  function returnToTitle() {
+    state.runId += 1;
+    state.paused = false;
+    state.phase = "title";
+    state.isTenpai = false;
+    state.hand = [];
+    state.discards = [];
+    state.melds = [];
+    state.doraType = null;
+    state.round = 0;
+    state.wall = [];
+    state.maxWallSize = BASE_MAX_WALL_SIZE;
+
+    dom.menuConfirmBox.classList.remove("open");
+    dom.menuModal.classList.remove("open");
+    dom.roundClearModal.classList.remove("open");
+    dom.gameOverModal.classList.remove("open");
+    dom.choiceBanner.classList.remove("open");
+    dom.actionPopup.classList.remove("open");
+    dom.diceOverlay.classList.remove("active", "landed", "mode-dora", "mode-rinshan");
+    dom.cutinOverlay.classList.remove("active", "secret", "yakuman");
+    dom.finalPhaseBanner.classList.remove("active");
+    dom.titleScreen.classList.add("open");
+
+    renderAll(null);
+  }
+
+  async function executeKan(kanDef, runId = state.runId) {
+    if (state.runId !== runId) return;
     dom.choiceBanner.classList.remove("open");
     state.phase = "animating";
     state.popupDismissed = false;
     state.preserveDrawnGap = false;
-    renderAll(null);
+    state.lastDrawnUid = null; // Clear pre-Kan drawn UID so sorted tiles never trigger index-0 gap offset
 
     const nextHand = removeTilesByType(state.hand.filter(Boolean), kanDef.tiles);
     if (!nextHand) {
@@ -399,30 +528,37 @@
     }
     state.hand = sortHand(nextHand);
     state.melds.push({ ...kanDef });
-    syncBoard(null);
+    renderAll(null);
 
-    await playCutIn(kanDef.romaji, kanDef.id.toLowerCase(), "kan");
+    await playCutIn(kanDef.romaji, kanDef.id.toLowerCase(), "kan", runId);
+    if (state.runId !== runId) return;
 
-    const bonusType = await playNkoDice("RINSHAN");
+    const bonusType = await playNkoDice("RINSHAN", null, runId);
+    if (state.runId !== runId) return;
+
     const bonusTile = createTile(bonusType);
     state.hand.push(bonusTile);
     state.lastDrawnUid = bonusTile.uid;
     state.isRinshan = true;
-    state.isFirstDraw = false;
     renderAll(bonusTile.uid);
-    await waitMs(230);
+    if (!(await waitPausableMs(230, runId))) return;
 
     state.phase = "player";
     refreshActions();
     renderAll(null);
+
+    if (state.playMode === "auto") {
+      scheduleAutoStep(runId);
+    }
   }
 
-  async function executeKakan(kakanOption) {
+  async function executeKakan(kakanOption, runId = state.runId) {
+    if (state.runId !== runId) return;
     dom.choiceBanner.classList.remove("open");
     state.phase = "animating";
     state.popupDismissed = false;
     state.preserveDrawnGap = false;
-    renderAll(null);
+    state.lastDrawnUid = null;
 
     const reqTile = kakanOption.toMeld.requiredTile || "F";
     const nextHand = removeTilesByType(state.hand.filter(Boolean), [reqTile]);
@@ -433,23 +569,29 @@
     }
     state.hand = sortHand(nextHand);
     state.melds[kakanOption.targetMeldIndex] = { ...kakanOption.toMeld };
-    syncBoard(null);
+    renderAll(null);
 
     const variant = kakanOption.toMeld.isSecret ? "secret" : "kan";
-    await playCutIn(kakanOption.toMeld.romaji, kakanOption.toMeld.id.toLowerCase(), variant);
+    await playCutIn(kakanOption.toMeld.romaji, kakanOption.toMeld.id.toLowerCase(), variant, runId);
+    if (state.runId !== runId) return;
 
-    const bonusType = await playNkoDice("RINSHAN");
+    const bonusType = await playNkoDice("RINSHAN", null, runId);
+    if (state.runId !== runId) return;
+
     const bonusTile = createTile(bonusType);
     state.hand.push(bonusTile);
     state.lastDrawnUid = bonusTile.uid;
     state.isRinshan = true;
-    state.isFirstDraw = false;
     renderAll(bonusTile.uid);
-    await waitMs(230);
+    if (!(await waitPausableMs(230, runId))) return;
 
     state.phase = "player";
     refreshActions();
     renderAll(null);
+
+    if (state.playMode === "auto") {
+      scheduleAutoStep(runId);
+    }
   }
 
   function openKanChoicePicker() {
@@ -479,9 +621,9 @@
       btn.appendChild(info);
       btn.addEventListener("click", () => {
         if (item.kind === "kakan") {
-          executeKakan(item);
+          executeKakan(item, state.runId);
         } else {
-          executeKan(item.meld);
+          executeKan(item.meld, state.runId);
         }
       });
       dom.choiceList.appendChild(btn);
@@ -493,12 +635,19 @@
     syncBoard(null);
   }
 
-  async function handleTsumo() {
-    if (state.phase !== "player" || !state.actions.winEval) return;
+  async function handleTsumo(runId = state.runId) {
+    if (state.runId !== runId || state.phase !== "player" || !state.actions.winEval) return;
     const win = state.actions.winEval;
     state.phase = "animating";
     state.popupDismissed = false;
     renderAll(null);
+
+    // Tsumo Reveal (倒牌): hand tiles flip flat onto felt before cut-ins & result modal
+    if (renderer && typeof renderer.playTsumoReveal === "function") {
+      SoundFX.tsumoReveal();
+      await renderer.playTsumoReveal();
+      if (state.runId !== runId) return;
+    }
 
     const remainingWall = state.wall.length;
     const currMaxWall = state.maxWallSize;
@@ -511,29 +660,27 @@
       state.bestRoundScore = earnedPoints;
     }
 
-    const nextMaxWall = computeNextMaxWall(currMaxWall, win.isYakuman, win.hasOsechinko);
+    const nextMaxWall = computeNextMaxWall(currMaxWall);
     const nextWallCount = computeNextWallCount(remainingWall, win.totalWallBonus, nextMaxWall);
     state.pendingNextMaxWall = nextMaxWall;
     state.pendingNextWallCount = nextWallCount;
 
     let playedCutin = false;
-    if (win.isTenho) {
-      await playCutIn("TENHO", "tenho", "tenho");
-      playedCutin = true;
-    }
     if (win.isSan) {
-      await playCutIn(win.sanCutinText, win.sanAudioKey, "san");
+      await playCutIn(win.sanCutinText, win.sanAudioKey, "san", runId);
+      if (state.runId !== runId) return;
       playedCutin = true;
     }
     if (win.isKazoeYakuman) {
-      await playCutIn("YAKUMAN", "yakuman", "yakuman");
+      await playCutIn("YAKUMAN", "yakuman", "yakuman", runId);
+      if (state.runId !== runId) return;
       playedCutin = true;
     }
     if (!playedCutin) {
       SoundFX.tsumo();
     }
 
-    showRoundClearModal(win, remainingWall, nextWallCount, currMaxWall, nextMaxWall, overheal, earnedPoints);
+    showRoundClearModal(win, remainingWall, nextWallCount, currMaxWall, nextMaxWall, overheal, earnedPoints, runId);
   }
 
   function buildBonusRowLeftElement(bonus) {
@@ -567,7 +714,8 @@
     return wrap;
   }
 
-  function showRoundClearModal(win, remainingWall, nextWallCount, currMaxWall, nextMaxWall, overheal, earnedPoints) {
+  async function showRoundClearModal(win, remainingWall, nextWallCount, currMaxWall, nextMaxWall, overheal, earnedPoints, runId) {
+    if (state.runId !== runId) return;
     state.phase = "roundClear";
     state.isTenpai = false;
     renderHUD();
@@ -625,8 +773,6 @@
 
     if (win.hasOsechinko) {
       dom.clearTotalHan.textContent = "役満（シークレット）";
-    } else if (win.isTenho) {
-      dom.clearTotalHan.textContent = "役満（天和）";
     } else {
       dom.clearTotalHan.textContent = `${win.totalHan}翻（${win.rankName}）`;
     }
@@ -640,19 +786,31 @@
     if (overheal && overheal.overflowTiles >= 1) {
       notes.push(`※オーバーヒール：現上限 ${currMaxWall}枚 を ${overheal.overflowTiles}枚 超過 → +${overheal.overhealPoints.toLocaleString()}点獲得！`);
     }
-    if (win.hasOsechinko) {
-      notes.push(`※シークレット役満効果：最大山枚数が +${OSECHINKO_MAX_WALL_BOOST}枚（${nextMaxWall}枚）に増加！`);
-    } else if (win.isYakuman) {
-      notes.push(`※${win.rankName}上がりのため、次局の山上限（${nextMaxWall}枚）は減少しません。`);
-    }
-    const bonusSourceLabel = win.hasOsechinko ? "シークレット役満" : (win.isTenho ? "天和" : win.rankName);
+    const bonusSourceLabel = win.hasOsechinko ? "シークレット役満" : win.rankName;
     dom.clearWallCalc.innerHTML = `
       次局の山の枚数：残り <strong>${remainingWall}枚</strong> ＋ ${bonusSourceLabel}ボーナス <strong>+${win.totalWallBonus}枚</strong>
       → <strong>${nextWallCount} / ${nextMaxWall}枚</strong> ${capNote}${notes.length ? "<br />" + notes.join("<br />") : ""}
     `;
 
-    dom.btnNextRound.textContent = `次の局へ（${nextRound}本場）`;
+    dom.btnNextRound.textContent = state.playMode === "auto"
+      ? `自動進行中… 次局（${nextRound}本場）`
+      : `次の局へ（${nextRound}本場）`;
     dom.roundClearModal.classList.add("open");
+
+    if (state.playMode === "auto") {
+      if (!(await waitPausableMs(2000, runId))) return;
+      if (state.phase === "roundClear" && state.runId === runId) {
+        advanceToNextRound(runId);
+      }
+    }
+  }
+
+  function advanceToNextRound(runId = state.runId) {
+    if (state.runId !== runId) return;
+    dom.roundClearModal.classList.remove("open");
+    state.round += 1;
+    state.maxWallSize = state.pendingNextMaxWall;
+    startRound(state.pendingNextWallCount, runId);
   }
 
   function showGameOverModal() {
@@ -666,13 +824,8 @@
     dom.gameOverModal.classList.add("open");
   }
 
-  /**
-   * Two-phase discard flow:
-   * 1) Keep discarded slot blank & preserve other tile positions until next tile is drawn.
-   * 2) After brief pause, collapse blank & sort hand while dropping the newly drawn tile into place.
-   */
-  async function handleDiscard(tileUid) {
-    if (state.phase !== "player") return;
+  async function handleDiscard(tileUid, runId = state.runId) {
+    if (state.runId !== runId || state.phase !== "player") return;
     const idx = state.hand.findIndex((t) => t && t.uid === tileUid);
     if (idx === -1) return;
 
@@ -681,20 +834,19 @@
     state.hand[idx] = null;
     state.discards.push(discarded);
     state.isRinshan = false;
-    state.isFirstDraw = false;
     state.popupDismissed = false;
     state.phase = "animating";
     SoundFX.discard();
 
     renderAll(null);
-    await waitMs(280);
+    if (!(await waitPausableMs(280, runId))) return;
 
     state.hand = sortHand(state.hand.filter(Boolean));
     state.preserveDrawnGap = false;
 
     if (state.wall.length === 0) {
       state.lastDrawnUid = null;
-      state.actions = { winEval: null, noYakuComplete: false, kanActions: [] };
+      state.actions = { winEval: null, kanActions: [] };
       state.isTenpai = false;
       renderAll(null);
       showGameOverModal();
@@ -705,11 +857,54 @@
     state.hand.push(drawn);
     state.lastDrawnUid = drawn.uid;
     renderAll(drawn.uid);
-    await waitMs(230);
+    if (!(await waitPausableMs(230, runId))) return;
 
     state.phase = "player";
     refreshActions();
     renderAll(null);
+
+    if (state.playMode === "auto") {
+      scheduleAutoStep(runId);
+    }
+  }
+
+  /**
+   * Auto-mode step runner: evaluates Tsumo -> Kan -> CPU Discard with human-watchable delays & pause support.
+   */
+  async function scheduleAutoStep(runId) {
+    if (state.runId !== runId || state.playMode !== "auto" || state.phase !== "player") return;
+
+    if (!(await waitPausableMs(580, runId))) return;
+    if (state.runId !== runId || state.playMode !== "auto" || state.phase !== "player") return;
+
+    if (state.actions.winEval !== null) {
+      await handleTsumo(runId);
+      return;
+    }
+
+    if (state.actions.kanActions.length > 0) {
+      const chosenKan = chooseKanAction(state.hand, state.melds, state.actions.kanActions);
+      if (chosenKan) {
+        if (chosenKan.kind === "kakan") {
+          await executeKakan(chosenKan, runId);
+        } else {
+          await executeKan(chosenKan.meld, runId);
+        }
+        return;
+      }
+    }
+
+    const discardUid = chooseDiscardUid(state.hand, state.melds, state.doraType);
+    if (discardUid !== null) {
+      await handleDiscard(discardUid, runId);
+    }
+  }
+
+  function renderTitleEmblem() {
+    dom.titleEmblem.innerHTML = "";
+    for (const t of ["A", "B", "C", "D", "E", "F"]) {
+      dom.titleEmblem.appendChild(createTileElement(t, "tile-xs", "", false));
+    }
   }
 
   function renderYakuReferenceTables() {
@@ -763,6 +958,32 @@
     dom.refDoubleTileInline2.appendChild(createTileElement("F", "tile-xs"));
   }
 
+  function openMenu() {
+    if (state.phase === "title") return;
+    state.paused = true;
+    state.pendingConfirmAction = null;
+    dom.menuConfirmBox.classList.remove("open");
+    renderAudioMenuUI();
+    dom.menuModal.classList.add("open");
+    renderActionPopup();
+    syncBoard(null);
+  }
+
+  function closeMenu() {
+    state.paused = false;
+    state.pendingConfirmAction = null;
+    dom.menuConfirmBox.classList.remove("open");
+    dom.menuModal.classList.remove("open");
+    renderActionPopup();
+    syncBoard(null);
+  }
+
+  function askMenuConfirm(actionKey, message) {
+    state.pendingConfirmAction = actionKey;
+    dom.menuConfirmText.textContent = message;
+    dom.menuConfirmBox.classList.add("open");
+  }
+
   function bindEvents() {
     const unlockOnce = () => {
       SoundFX.unlock();
@@ -772,16 +993,39 @@
     window.addEventListener("pointerdown", unlockOnce, { passive: true });
     window.addEventListener("keydown", unlockOnce, { passive: true });
 
-    dom.btnTsumo.addEventListener("click", handleTsumo);
+    // Title screen buttons
+    dom.btnStartManual.addEventListener("click", () => {
+      SoundFX.unlock();
+      startNewGame("manual");
+    });
+    dom.btnStartAuto.addEventListener("click", () => {
+      SoundFX.unlock();
+      startNewGame("auto");
+    });
+    dom.btnTitleYaku.addEventListener("click", () => {
+      dom.yakuModal.classList.add("open");
+    });
+
+    // Auto speed toggle
+    dom.btnAutoSpeed.addEventListener("click", () => {
+      state.autoSpeed = state.autoSpeed === 1 ? 2 : 1;
+      renderHUD();
+    });
+
+    // Manual action buttons
+    dom.btnTsumo.addEventListener("click", () => {
+      if (state.playMode !== "manual" || state.paused) return;
+      handleTsumo(state.runId);
+    });
 
     dom.btnKan.addEventListener("click", () => {
-      if (state.phase !== "player" || state.actions.kanActions.length === 0) return;
+      if (state.playMode !== "manual" || state.paused || state.phase !== "player" || state.actions.kanActions.length === 0) return;
       if (state.actions.kanActions.length === 1) {
         const item = state.actions.kanActions[0];
         if (item.kind === "kakan") {
-          executeKakan(item);
+          executeKakan(item, state.runId);
         } else {
-          executeKan(item.meld);
+          executeKan(item.meld, state.runId);
         }
       } else {
         openKanChoicePicker();
@@ -789,7 +1033,7 @@
     });
 
     dom.btnSkipPopup.addEventListener("click", () => {
-      if (state.phase !== "player") return;
+      if (state.phase !== "player" || state.playMode !== "manual") return;
       state.popupDismissed = true;
       renderActionPopup();
     });
@@ -802,16 +1046,58 @@
     });
 
     dom.btnNextRound.addEventListener("click", () => {
-      dom.roundClearModal.classList.remove("open");
-      state.round += 1;
-      state.maxWallSize = state.pendingNextMaxWall;
-      startRound(state.pendingNextWallCount);
+      if (state.playMode === "auto") return;
+      advanceToNextRound(state.runId);
     });
 
-    dom.btnRetry.addEventListener("click", startNewGame);
+    dom.btnRetry.addEventListener("click", () => startNewGame(state.playMode));
 
-    dom.btnYakuList.addEventListener("click", () => {
+    // Menu modal
+    dom.btnMenu.addEventListener("click", openMenu);
+    dom.btnMenuClose.addEventListener("click", closeMenu);
+    dom.menuModal.addEventListener("click", (e) => {
+      if (e.target === dom.menuModal) closeMenu();
+    });
+
+    dom.btnMenuSound.addEventListener("click", () => {
+      SoundFX.setMuted(SoundFX.soundEnabled);
+      renderAudioMenuUI();
+    });
+
+    dom.menuBgmSlider.addEventListener("input", (e) => {
+      SoundFX.setBgmVolume(Number(e.target.value) / 100);
+    });
+
+    dom.menuSeSlider.addEventListener("input", (e) => {
+      SoundFX.setSeVolume(Number(e.target.value) / 100);
+    });
+
+    dom.btnMenuYaku.addEventListener("click", () => {
       dom.yakuModal.classList.add("open");
+    });
+
+    dom.btnMenuRestart.addEventListener("click", () => {
+      askMenuConfirm("restart", "0本場から最初からやり直しますか？");
+    });
+
+    dom.btnMenuTitle.addEventListener("click", () => {
+      askMenuConfirm("title", "現在の対局を終了してタイトルへ戻りますか？");
+    });
+
+    dom.btnMenuConfirmNo.addEventListener("click", () => {
+      state.pendingConfirmAction = null;
+      dom.menuConfirmBox.classList.remove("open");
+    });
+
+    dom.btnMenuConfirmYes.addEventListener("click", () => {
+      const act = state.pendingConfirmAction;
+      state.pendingConfirmAction = null;
+      dom.menuConfirmBox.classList.remove("open");
+      if (act === "restart") {
+        startNewGame(state.playMode);
+      } else if (act === "title") {
+        returnToTitle();
+      }
     });
 
     dom.btnCloseYaku.addEventListener("click", () => {
@@ -825,28 +1111,28 @@
     });
 
     document.addEventListener("keydown", (e) => {
-      if (e.key === "Escape" && dom.yakuModal.classList.contains("open")) {
-        dom.yakuModal.classList.remove("open");
+      if (e.key === "Escape") {
+        if (dom.yakuModal.classList.contains("open")) {
+          dom.yakuModal.classList.remove("open");
+        } else if (dom.menuModal.classList.contains("open")) {
+          closeMenu();
+        }
       }
-    });
-
-    dom.btnSound.addEventListener("click", () => {
-      SoundFX.setMuted(SoundFX.soundEnabled);
-      dom.btnSound.textContent = SoundFX.soundEnabled ? "音ON" : "ミュート";
-    });
-
-    dom.bgmVolumeSlider.addEventListener("input", (e) => {
-      const val = Number(e.target.value) / 100;
-      SoundFX.setBgmVolume(val);
     });
   }
 
   async function boot() {
+    renderTitleEmblem();
     renderYakuReferenceTables();
+    renderAudioMenuUI();
     bindEvents();
 
     const callbacks = {
-      onDiscard: (uid) => handleDiscard(uid)
+      onDiscard: (uid) => {
+        if (state.playMode === "manual" && !state.paused) {
+          handleDiscard(uid, state.runId);
+        }
+      }
     };
 
     try {
@@ -857,7 +1143,7 @@
       await renderer.init(dom.stageViewport, callbacks);
     }
 
-    startNewGame();
+    renderAll(null);
   }
 
   boot();
