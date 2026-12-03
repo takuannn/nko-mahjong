@@ -27,7 +27,7 @@
     G: "#5E4010"
   };
 
-  // Real Japanese Mahjong tile look: calm matte ivory front + traditional orange back; Dora = muted vermilion-terracotta base; Rinshan = matte dusty cyan
+  // Real Japanese Mahjong tile look: calm matte ivory front + traditional orange back; Dora = pearl-white platinum; Rinshan = matte dusty cyan
   const TILE_BODY_PALETTE = {
     normal: {
       faceTop: "#E8E2D6",
@@ -37,11 +37,11 @@
       rinshanBack: "#6FA8BA"
     },
     dora: {
-      faceTop: "#DF9E92",
-      faceBottom: "#D18A7D",
-      side: "#C77D70",
-      back: "#B34B24",
-      rinshanBack: "#5B93A8"
+      faceTop: "#FAF8F3",
+      faceBottom: "#EFECE3",
+      side: "#E8E4DA",
+      back: "#C96E1E",
+      rinshanBack: "#6FA8BA"
     },
     gold: {
       faceTop: "#F3E2AC",
@@ -260,24 +260,42 @@
       grad.addColorStop(0.5, TILE_BODY_PALETTE.gold.faceMid);
       grad.addColorStop(1, TILE_BODY_PALETTE.gold.faceBottom);
       ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, w, h);
     } else if (isDora) {
       const grad = ctx.createLinearGradient(0, 0, 0, h);
-      grad.addColorStop(0, TILE_BODY_PALETTE.dora.faceTop);
-      grad.addColorStop(1, TILE_BODY_PALETTE.dora.faceBottom);
+      grad.addColorStop(0, "#FAF9F5");
+      grad.addColorStop(0.5, "#F4F1E9");
+      grad.addColorStop(1, "#EAE6DC");
       ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, w, h);
+
+      const sheen = ctx.createLinearGradient(0, 0, w, h);
+      sheen.addColorStop(0, "rgba(255, 255, 255, 0)");
+      sheen.addColorStop(0.42, "rgba(255, 255, 255, 0.52)");
+      sheen.addColorStop(0.58, "rgba(255, 255, 255, 0.52)");
+      sheen.addColorStop(1, "rgba(255, 255, 255, 0)");
+      ctx.fillStyle = sheen;
+      ctx.fillRect(0, 0, w, h);
     } else {
       const grad = ctx.createLinearGradient(0, 0, 0, h);
       grad.addColorStop(0, TILE_BODY_PALETTE.normal.faceTop);
       grad.addColorStop(1, TILE_BODY_PALETTE.normal.faceBottom);
       ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, w, h);
     }
-    ctx.fillRect(0, 0, w, h);
 
-    // Subtle rounded inset perimeter shading (smooth carved face feel)
-    drawRoundedRectPath(ctx, 12, 12, w - 24, h - 24, 18);
-    ctx.strokeStyle = isGold ? "rgba(107, 75, 16, 0.24)" : "rgba(70, 56, 46, 0.11)";
-    ctx.lineWidth = 3;
-    ctx.stroke();
+    // Subtle rounded inset perimeter shading (and luminous pearl highlight border for Dora)
+    if (isDora && !isGold) {
+      drawRoundedRectPath(ctx, 10, 10, w - 20, h - 20, 18);
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.86)";
+      ctx.lineWidth = 4.5;
+      ctx.stroke();
+    } else {
+      drawRoundedRectPath(ctx, 12, 12, w - 24, h - 24, 18);
+      ctx.strokeStyle = isGold ? "rgba(107, 75, 16, 0.24)" : "rgba(70, 56, 46, 0.11)";
+      ctx.lineWidth = 3;
+      ctx.stroke();
+    }
 
     const gs = w * 0.84;
     const ox = (w - gs) * 0.5;

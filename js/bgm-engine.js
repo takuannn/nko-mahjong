@@ -3,24 +3,9 @@
 
   /**
    * SoundFX & Seamless Gapless Looping Web Audio BGM Engine.
-   * - Uses clean relative MP3 paths compatible with both file:// and HTTP/GitHub Pages.
-   * - Pre-renders two bar-aligned gapless stereo loops (Normal & Tenpai) via OfflineAudioContext.
+   * - 100% Web Audio API synthesis (BGM + SE only; zero voice playback).
+   * - Pre-renders bar-aligned gapless stereo loop via OfflineAudioContext.
    */
-
-  const AUDIO_FILES = {
-    omanko: "./assets/audio_tts/OM.mp3",
-    ochinko: "./assets/audio_tts/OC.mp3",
-    manman: "./assets/audio_tts/MM.mp3",
-    chinchin: "./assets/audio_tts/CC.mp3",
-    omanman: "./assets/audio_tts/OMM.mp3",
-    ochinchin: "./assets/audio_tts/OCC.mp3",
-    osechinko: "./assets/audio_tts/OSC.mp3",
-    san_unko: "./assets/audio_tts/SU.mp3",
-    san_manko: "./assets/audio_tts/SM.mp3",
-    san_chinko: "./assets/audio_tts/SC.mp3",
-    san_unchi: "./assets/audio_tts/SUC.mp3",
-    tsumo: "./assets/audio_tts/tsumo.mp3"
-  };
 
   function midiToHz(midi) {
     return 440 * Math.pow(2, (midi - 69) / 12);
@@ -270,7 +255,8 @@
     return extractSeamlessLoopSlice(rendered, preFrames, loopFrames);
   }
 
-  const AUDIO_STORAGE_KEY = "nko_mahjong_audio_v2";
+  const AUDIO_STORAGE_KEY = "nko_mahjong_audio_v3";
+  const PREV_AUDIO_STORAGE_KEY = "nko_mahjong_audio_v2";
   const LEGACY_AUDIO_STORAGE_KEY = "nko_mahjong_audio_v1";
 
   class AudioEngine {
@@ -278,7 +264,6 @@
       this.ctx = null;
       this.channels = {
         master: { volume: 1.0, muted: false },
-        voice: { volume: 0.90, muted: false },
         se: { volume: 0.85, muted: false },
         bgm: { volume: 0.42, muted: false }
       };
@@ -295,9 +280,6 @@
       this.bgmStarted = false;
       this.bgmPreparing = false;
       this.duckTimer = null;
-
-      this.voiceCache = Object.create(null);
-      this._preloadVoices();
     }
 
     _clampVol(v) {
@@ -310,7 +292,7 @@
         const raw = window.localStorage.getItem(AUDIO_STORAGE_KEY);
         if (raw) {
           const parsed = JSON.parse(raw);
-          for (const ch of ["master", "voice", "se", "bgm"]) {
+          for (const ch of ["master", "se", "bgm"]) {
             if (parsed[ch]) {
               if (typeof parsed[ch].volume === "number") {
                 this.channels[ch].volume = this._clampVol(parsed[ch].volume);
@@ -322,15 +304,27 @@
           }
           return;
         }
+        const prevRaw = window.localStorage.getItem(PREV_AUDIO_STORAGE_KEY);
+        if (prevRaw) {
+          const prev = JSON.parse(prevRaw);
+          for (const ch of ["master", "se", "bgm"]) {
+            if (prev[ch]) {
+              if (typeof prev[ch].volume === "number") {
+                this.channels[ch].volume = this._clampVol(prev[ch].volume);
+              }
+              if (typeof prev[ch].muted === "boolean") {
+                this.channels[ch].muted = prev[ch].muted;
+              }
+            }
+          }
+          return;
+        }
         const legacyRaw = window.localStorage.getItem(LEGACY_AUDIO_STORAGE_KEY);
         if (legacyRaw) {
           const leg = JSON.parse(legacyRaw);
           if (typeof leg.soundEnabled === "boolean") this.channels.master.muted = !leg.soundEnabled;
           if (typeof leg.bgmVolume === "number") this.channels.bgm.volume = this._clampVol(leg.bgmVolume);
-          if (typeof leg.seVolume === "number") {
-            this.channels.se.volume = this._clampVol(leg.seVolume);
-            this.channels.voice.volume = this._clampVol(leg.seVolume);
-          }
+          if (typeof leg.seVolume === "number") this.channels.se.volume = this._clampVol(leg.seVolume);
         }
       } catch (_) {
         // Ignore storage errors
@@ -361,11 +355,6 @@
       return this.getEffectiveMasterGain() * this.channels.se.volume;
     }
 
-    getEffectiveVoiceGain() {
-      if (this.channels.voice.muted) return 0;
-      return this.getEffectiveMasterGain() * this.channels.voice.volume;
-    }
-
     _syncBgmGain(rampSec = 0.05) {
       if (!this.bgmMasterGain || !this.ctx) return;
       const now = this.ctx.currentTime;
@@ -388,18 +377,6 @@
       this._savePrefs();
       if (channel === "master" || channel === "bgm") {
         this._syncBgmGain(0.04);
-      }
-    }
-
-    _preloadVoices() {
-      for (const [key, src] of Object.entries(AUDIO_FILES)) {
-        try {
-          const a = new Audio(src);
-          a.preload = "auto";
-          this.voiceCache[key] = a;
-        } catch (_) {
-          // Ignore restricted origin preload issues
-        }
       }
     }
 
@@ -506,8 +483,8 @@
       }, durationMs);
     }
 
-    _tone(freq, duration, type = "triangle", gainVal = 0.14, delay = 0, endFreq = null, useVoice = false) {
-      const chGain = useVoice ? this.getEffectiveVoiceGain() : this.getEffectiveSeGain();
+    _tone(freq, duration, type = "triangle", gainVal = 0.14, delay = 0, endFreq = null) {
+      const chGain = this.getEffectiveSeGain();
       if (chGain <= 0.001) return;
       try {
         const audio = this._ensureCtx();
@@ -608,37 +585,80 @@
       this.tileSlap(0.98, 0);
     }
 
-    tileSlapAll() {
-      const offsets = [0.06, 0.095, 0.125, 0.155, 0.185];
-      offsets.forEach((d, idx) => {
-        this.tileSlap(0.68 + idx * 0.07, d);
-      });
+    dealBatch(count = 4) {
+      const n = Math.max(1, Math.min(8, Math.round(count)));
+      for (let i = 0; i < n; i++) {
+        this.tileSlap(0.45 + i * 0.04, i * 0.032);
+      }
     }
 
-    playTsumoVoice() {
-      const voiceGain = this.getEffectiveVoiceGain();
-      if (voiceGain <= 0.001) return;
-      this._duckBgm(950);
-      const src = AUDIO_FILES.tsumo;
-      if (!src) {
-        this._speakFallback("Tsumo!", false);
-        return;
-      }
+    tileSlam(strength = 1.25, delay = 0) {
+      const seGain = this.getEffectiveSeGain();
+      if (seGain <= 0.001) return;
       try {
-        let player = this.voiceCache.tsumo;
-        if (!player) {
-          player = new Audio(src);
-          this.voiceCache.tsumo = player;
+        const audio = this._ensureCtx();
+        if (!audio) return;
+        const t = audio.currentTime + delay;
+        const vol = Math.max(0.1, Math.min(1.8, strength)) * seGain;
+
+        if (!this.noiseCache || this.noiseCache.sampleRate !== audio.sampleRate) {
+          this.noiseCache = createNoiseBuffer(audio, 0.08);
         }
-        player.currentTime = 0;
-        player.volume = voiceGain;
-        const p = player.play();
-        if (p && typeof p.catch === "function") {
-          p.catch(() => this._speakFallback("Tsumo!", false));
-        }
+
+        // 1) Razor-sharp urea-resin strike transient
+        const noise = audio.createBufferSource();
+        noise.buffer = this.noiseCache;
+        const bp = audio.createBiquadFilter();
+        bp.type = "bandpass";
+        bp.frequency.setValueAtTime(3450, t);
+        bp.Q.value = 1.4;
+        const ng = audio.createGain();
+        ng.gain.setValueAtTime(0.0001, t);
+        ng.gain.linearRampToValueAtTime(0.46 * vol, t + 0.0015);
+        ng.gain.exponentialRampToValueAtTime(0.0001, t + 0.028);
+        noise.connect(bp);
+        bp.connect(ng);
+        ng.connect(audio.destination);
+        noise.start(t);
+        noise.stop(t + 0.034);
+
+        // 2) Hard body wood/tile crack
+        const snapOsc = audio.createOscillator();
+        const snapGain = audio.createGain();
+        snapOsc.type = "triangle";
+        snapOsc.frequency.setValueAtTime(2050, t);
+        snapOsc.frequency.exponentialRampToValueAtTime(520, t + 0.03);
+        snapGain.gain.setValueAtTime(0.0001, t);
+        snapGain.gain.linearRampToValueAtTime(0.34 * vol, t + 0.0015);
+        snapGain.gain.exponentialRampToValueAtTime(0.0001, t + 0.034);
+        snapOsc.connect(snapGain);
+        snapGain.connect(audio.destination);
+        snapOsc.start(t);
+        snapOsc.stop(t + 0.038);
+
+        // 3) Deep heavy felt table thump
+        const thudOsc = audio.createOscillator();
+        const thudGain = audio.createGain();
+        thudOsc.type = "sine";
+        thudOsc.frequency.setValueAtTime(150, t);
+        thudOsc.frequency.exponentialRampToValueAtTime(46, t + 0.082);
+        thudGain.gain.setValueAtTime(0.0001, t);
+        thudGain.gain.linearRampToValueAtTime(0.42 * vol, t + 0.002);
+        thudGain.gain.exponentialRampToValueAtTime(0.0001, t + 0.09);
+        thudOsc.connect(thudGain);
+        thudGain.connect(audio.destination);
+        thudOsc.start(t);
+        thudOsc.stop(t + 0.096);
       } catch (_) {
-        this._speakFallback("Tsumo!", false);
+        // Ignore SFX errors
       }
+    }
+
+    tileSlamAll() {
+      const offsets = [0.0, 0.022, 0.044, 0.068, 0.095];
+      offsets.forEach((d, idx) => {
+        this.tileSlam(0.95 + idx * 0.1, d);
+      });
     }
 
     diceBounce(speed = 1.0) {
@@ -670,67 +690,67 @@
       this._tone(220, 0.46, "sawtooth", 0.11, 0.24, 146.83);
     }
 
-    playCutinVoice(audioKey, fallbackText, isHeavy = false) {
-      this._tone(isHeavy ? 90 : 115, 0.3, "sawtooth", 0.14, 0, 42);
-      const voiceGain = this.getEffectiveVoiceGain();
-      if (voiceGain <= 0.001) return;
-      this._duckBgm(1350);
+    playCutinSe(variant = "kan") {
+      const seGain = this.getEffectiveSeGain();
+      if (seGain <= 0.001) return;
+      this._duckBgm(variant === "tsumo" ? 880 : 1280);
 
-      const src = AUDIO_FILES[audioKey];
-      if (!src) {
-        this._speakFallback(fallbackText, isHeavy);
-        return;
-      }
       try {
-        let player = this.voiceCache[audioKey];
-        if (!player) {
-          player = new Audio(src);
-          this.voiceCache[audioKey] = player;
-        }
-        player.currentTime = 0;
-        player.volume = voiceGain;
-        const p = player.play();
-        if (p && typeof p.catch === "function") {
-          p.catch(() => this._speakFallback(fallbackText, isHeavy));
-        }
-      } catch (_) {
-        this._speakFallback(fallbackText, isHeavy);
-      }
-    }
+        const audio = this._ensureCtx();
+        if (!audio) return;
+        const t = audio.currentTime;
 
-    _speakFallback(text, isHeavy) {
-      const voiceGain = this.getEffectiveVoiceGain();
-      if (voiceGain <= 0.001) return;
-      try {
-        if (window.speechSynthesis) {
-          window.speechSynthesis.cancel();
-          const utt = new SpeechSynthesisUtterance(text);
-          utt.lang = "en-US";
-          utt.rate = 1.02;
-          utt.pitch = 0.78;
-          utt.volume = voiceGain;
-          const voices = window.speechSynthesis.getVoices();
-          const usVoice = voices.find((v) => v.lang && v.lang.toLowerCase().startsWith("en-us"));
-          if (usVoice) utt.voice = usVoice;
-          window.speechSynthesis.speak(utt);
-          return;
+        if (!this.noiseCache || this.noiseCache.sampleRate !== audio.sampleRate) {
+          this.noiseCache = createNoiseBuffer(audio, 0.14);
         }
+
+        // Sharp metallic slash noise sweep
+        const slash = audio.createBufferSource();
+        slash.buffer = this.noiseCache;
+        const bp = audio.createBiquadFilter();
+        bp.type = "bandpass";
+        bp.frequency.setValueAtTime(1800, t);
+        bp.frequency.exponentialRampToValueAtTime(4200, t + 0.11);
+        bp.Q.value = 2.0;
+        const sg = audio.createGain();
+        sg.gain.setValueAtTime(0.0001, t);
+        sg.gain.linearRampToValueAtTime(0.32 * seGain, t + 0.006);
+        sg.gain.exponentialRampToValueAtTime(0.0001, t + 0.13);
+        slash.connect(bp);
+        bp.connect(sg);
+        sg.connect(audio.destination);
+        slash.start(t);
+        slash.stop(t + 0.14);
       } catch (_) {
-        // Fall through to Web Audio
+        // Ignore noise slash error
       }
-      if (isHeavy) {
-        this._tone(110, 0.5, "sawtooth", 0.22, 0, 48, true);
-        this._tone(783.99, 0.26, "square", 0.14, 0.16, null, true);
-        this._tone(1046.5, 0.45, "sawtooth", 0.16, 0.28, null, true);
+
+      // Heavy sub-bass drop
+      this._tone(140, 0.36, "sawtooth", 0.26, 0, 36);
+      this._tone(92, 0.42, "sine", 0.30, 0, 34);
+
+      if (variant === "tsumo") {
+        this._tone(587.33, 0.18, "triangle", 0.20, 0.01, 587.33);
+        this._tone(880.0, 0.34, "sawtooth", 0.14, 0.02, 876.0);
+        this._tone(1174.66, 0.42, "sine", 0.14, 0.05, 1174.66);
+      } else if (variant === "secret" || variant === "yakuman") {
+        this._tone(220.0, 0.65, "sawtooth", 0.20, 0.02, 218.0);
+        this._tone(440.0, 0.72, "triangle", 0.18, 0.04, 442.0);
+        this._tone(659.25, 0.76, "sine", 0.16, 0.07, 659.25);
+        this._tone(987.77, 0.85, "sine", 0.15, 0.10, 987.77);
+      } else if (variant === "san") {
+        this._tone(293.66, 0.55, "sawtooth", 0.18, 0.02, 290.0);
+        this._tone(587.33, 0.62, "triangle", 0.18, 0.05, 587.33);
+        this._tone(880.0, 0.68, "sine", 0.14, 0.09, 880.0);
       } else {
-        this._tone(140, 0.3, "sawtooth", 0.18, 0, 55, true);
-        this._tone(659.25, 0.25, "triangle", 0.14, 0.08, null, true);
+        // Kan / Kakan metallic strike
+        this._tone(329.63, 0.32, "triangle", 0.18, 0.01, 326.0);
+        this._tone(659.25, 0.38, "sine", 0.13, 0.03, 656.0);
       }
     }
   }
 
   NS.Audio = {
-    AUDIO_FILES,
     AudioEngine
   };
 })(window.NkoMahjong = window.NkoMahjong || {});

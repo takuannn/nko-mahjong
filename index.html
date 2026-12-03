@@ -371,7 +371,7 @@
     .tenpai-indicator {
       position: fixed;
       left: max(18px, 4vw);
-      bottom: calc(var(--hand-clear-bottom, 220px) + 6px);
+      bottom: calc(var(--hand-clear-bottom, 220px) + 22px);
       z-index: 42;
       pointer-events: none;
       opacity: 0;
@@ -454,50 +454,11 @@
       padding: 10px 18px;
     }
 
-    /* Wait Tile Preview Strip Directly Above Standing Hand */
-    .wait-preview {
-      position: fixed;
-      left: 50%;
-      bottom: var(--hand-clear-bottom, 220px);
-      transform: translateX(-50%);
-      z-index: 43;
-      display: none;
-      align-items: center;
-      gap: 8px;
-      padding: 6px 14px;
-      border-radius: 9px;
-      background: rgba(7, 13, 11, 0.84);
-      border: 1px solid rgba(212, 175, 87, 0.38);
-      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.65);
-      backdrop-filter: blur(6px);
-      -webkit-backdrop-filter: blur(6px);
-      pointer-events: none;
-      white-space: nowrap;
-    }
-
-    .wait-preview.open {
-      display: inline-flex;
-      animation: popup-rise 0.14s ease-out;
-    }
-
-    .wait-label {
-      font-size: 0.84rem;
-      font-weight: 800;
-      letter-spacing: 0.08em;
-      color: var(--gold-bright);
-    }
-
-    .wait-tiles {
-      display: inline-flex;
-      align-items: center;
-      gap: 5px;
-    }
-
-    /* Action Popup Positioned Cleanly Above Standing Hand & Wait Preview */
+    /* Action Popup Positioned Cleanly Above Standing Hand */
     .action-popup {
       position: fixed;
       left: 50%;
-      bottom: calc(var(--hand-clear-bottom, 220px) + 56px);
+      bottom: calc(var(--hand-clear-bottom, 220px) + 12px);
       transform: translateX(-50%);
       z-index: 45;
       display: none;
@@ -581,7 +542,7 @@
     .choice-banner {
       position: fixed;
       left: 50%;
-      bottom: calc(var(--hand-clear-bottom, 220px) + 56px);
+      bottom: calc(var(--hand-clear-bottom, 220px) + 12px);
       transform: translateX(-50%);
       z-index: 48;
       display: none;
@@ -723,13 +684,31 @@
       72%, 100% { left: 135%; opacity: 0; }
     }
 
-    /* Dora Tile Highlight: Base Color Change ONLY (Zero Border Glow / Badge / Blink) */
+    /* Dora Tile Highlight: Luminous Pearl-White Base + Delicate Pearl Shimmer + White Highlight Frame */
     .tile.dora-tile {
-      background: linear-gradient(178deg, #DF9E92 0%, #D18A7D 100%);
-      border-color: #C77D70;
+      background: linear-gradient(178deg, #FAF8F3 0%, #EFECE3 100%);
+      border-color: rgba(255, 255, 255, 0.86);
       box-shadow:
-        0 3px 0 #B34B24,
+        0 3px 0 #C96E1E,
+        0 0 8px rgba(255, 252, 240, 0.42),
         0 5px 9px rgba(0, 0, 0, 0.45);
+      overflow: hidden;
+    }
+
+    .tile.dora-tile::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      background: linear-gradient(
+        125deg,
+        transparent 18%,
+        rgba(255, 255, 255, 0.48) 46%,
+        rgba(255, 255, 255, 0.14) 60%,
+        transparent 82%
+      );
+      pointer-events: none;
+      z-index: 1;
     }
 
     /* Rinshan Tile Back Color: Dusty Cyan / Ice Blue */
@@ -741,7 +720,8 @@
 
     .tile.dora-tile.rinshan-tile {
       box-shadow:
-        0 3px 0 #5B93A8,
+        0 3px 0 #6FA8BA,
+        0 0 8px rgba(255, 252, 240, 0.42),
         0 5px 9px rgba(0, 0, 0, 0.45);
     }
 
@@ -764,7 +744,7 @@
     }
 
     .tile-xs.dora-tile {
-      box-shadow: 0 2px 0 #B34B24, 0 2px 4px rgba(0, 0, 0, 0.36);
+      box-shadow: 0 2px 0 #C96E1E, 0 0 6px rgba(255, 252, 240, 0.36), 0 2px 4px rgba(0, 0, 0, 0.36);
     }
 
     .tile-xs.rinshan-tile {
@@ -772,7 +752,7 @@
     }
 
     .tile-xs.dora-tile.rinshan-tile {
-      box-shadow: 0 2px 0 #5B93A8, 0 2px 4px rgba(0, 0, 0, 0.36);
+      box-shadow: 0 2px 0 #6FA8BA, 0 0 6px rgba(255, 252, 240, 0.36), 0 2px 4px rgba(0, 0, 0, 0.36);
     }
 
     .tile-xs.tile-G {
@@ -784,7 +764,7 @@
       height: 22px;
     }
 
-    /* Result Top Full-Hand Single-Row Strip (Gapless, Auto-Scaled up to 13 tiles) */
+    /* Result Top Full-Hand Single-Row Strip (Tight Within Meld, Subtle Gap Between Melds, Auto-Scaled up to 13 tiles) */
     .clear-hand-strip {
       display: flex;
       flex-wrap: nowrap;
@@ -797,7 +777,7 @@
     }
 
     .tile.tile-result-hand {
-      width: clamp(19px, calc(100% / var(--hand-tile-count, 9)), 44px);
+      width: clamp(17px, calc((100% - 28px) / var(--hand-tile-count, 9)), 42px);
       height: auto;
       aspect-ratio: 42 / 54;
       flex: 0 1 auto;
@@ -805,8 +785,12 @@
       box-shadow: 0 2px 0 #C96E1E, 0 3px 6px rgba(0, 0, 0, 0.45);
     }
 
+    .tile.tile-result-hand.meld-gap-left {
+      margin-left: clamp(6px, 1.8vw, 14px);
+    }
+
     .tile.tile-result-hand.dora-tile {
-      box-shadow: 0 2px 0 #B34B24, 0 3px 6px rgba(0, 0, 0, 0.45);
+      box-shadow: 0 2px 0 #C96E1E, 0 0 6px rgba(255, 252, 240, 0.38), 0 3px 6px rgba(0, 0, 0, 0.45);
     }
 
     .tile.tile-result-hand.rinshan-tile {
@@ -814,7 +798,7 @@
     }
 
     .tile.tile-result-hand.dora-tile.rinshan-tile {
-      box-shadow: 0 2px 0 #5B93A8, 0 3px 6px rgba(0, 0, 0, 0.45);
+      box-shadow: 0 2px 0 #6FA8BA, 0 0 6px rgba(255, 252, 240, 0.38), 0 3px 6px rgba(0, 0, 0, 0.45);
     }
 
     .tile.tile-result-hand.tile-G {
@@ -826,24 +810,12 @@
       height: 82%;
     }
 
-    .yaku-silhouette-strip {
-      display: inline-flex;
-      align-items: center;
-      gap: 4px;
-      color: #D63638;
-    }
-
-    .yaku-silhouette-svg {
-      display: block;
-      width: 26px;
-      height: 26px;
-      color: #D63638;
-      filter: drop-shadow(0 1px 4px rgba(0, 0, 0, 0.55));
-    }
-
-    .yaku-silhouette-svg.silhouette-lg {
-      width: 36px;
-      height: 36px;
+    .result-yaku-name {
+      font-family: var(--font-serif);
+      font-size: 0.96rem;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      color: var(--text-main);
     }
 
     .meld-tiles {
@@ -1084,7 +1056,11 @@
 
     .cutin-overlay.active {
       display: flex;
-      animation: cutin-backdrop 1.38s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+      animation: cutin-backdrop 1.32s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+
+    .cutin-overlay.tsumo-fast.active {
+      animation-duration: 0.94s;
     }
 
     @keyframes cutin-backdrop {
@@ -1120,7 +1096,11 @@
     }
 
     .cutin-overlay.active .cutin-band {
-      animation: cutin-band-motion 1.38s cubic-bezier(0.12, 0.92, 0.22, 1) forwards;
+      animation: cutin-band-motion 1.32s cubic-bezier(0.12, 0.92, 0.22, 1) forwards;
+    }
+
+    .cutin-overlay.tsumo-fast.active .cutin-band {
+      animation-duration: 0.94s;
     }
 
     @keyframes cutin-band-motion {
@@ -1149,7 +1129,11 @@
     }
 
     .cutin-overlay.active .cutin-romaji {
-      animation: cutin-text-zoom 1.38s cubic-bezier(0.12, 0.92, 0.22, 1) forwards;
+      animation: cutin-text-zoom 1.32s cubic-bezier(0.12, 0.92, 0.22, 1) forwards;
+    }
+
+    .cutin-overlay.tsumo-fast.active .cutin-romaji {
+      animation-duration: 0.94s;
     }
 
     @keyframes cutin-text-zoom {
@@ -1664,6 +1648,29 @@
       align-items: center;
     }
 
+    .lite-stage.shake {
+      animation: lite-stage-shake 0.36s cubic-bezier(0.2, 0.9, 0.3, 1);
+    }
+
+    .lite-stage.micro-shake {
+      animation: lite-stage-micro-shake 0.16s cubic-bezier(0.2, 0.9, 0.3, 1);
+    }
+
+    @keyframes lite-stage-shake {
+      0%, 100% { transform: translate(0, 0); }
+      18% { transform: translate(-6px, 4px); }
+      38% { transform: translate(6px, -4px); }
+      58% { transform: translate(-4px, 3px); }
+      78% { transform: translate(3px, -2px); }
+    }
+
+    @keyframes lite-stage-micro-shake {
+      0%, 100% { transform: translate(0, 0); }
+      25% { transform: translate(-3px, 2px); }
+      55% { transform: translate(3px, -2px); }
+      80% { transform: translate(-2px, 1px); }
+    }
+
     .lite-hand-dock {
       width: 100%;
       display: flex;
@@ -1678,7 +1685,7 @@
       align-items: flex-end;
       gap: 6px;
       transform-origin: bottom center;
-      transition: transform 0.3s cubic-bezier(0.25, 0.85, 0.45, 1);
+      transition: transform 0.14s cubic-bezier(0.45, 0, 1, 0.6);
     }
 
     .hand-tile.single-revealed,
@@ -1690,7 +1697,7 @@
       width: clamp(30px, 9.2vw, 60px);
       height: clamp(42px, 12.4vw, 80px);
       cursor: pointer;
-      transition: transform 0.14s ease;
+      transition: transform 0.14s cubic-bezier(0.45, 0, 1, 0.6);
     }
 
     .hand-tile .tile-glyph-svg {
@@ -1756,14 +1763,10 @@
       .tile-sm .tile-glyph-svg { width: 22px; height: 22px; }
       .side-tile-icon { width: 19px; height: 14px; }
       .btn-hud { font-size: 0.78rem; padding: 8px 11px; }
-      .tenpai-indicator { left: 10px; bottom: calc(var(--hand-clear-bottom, 180px) + 4px); font-size: 0.92rem; padding: 5px 12px; }
+      .tenpai-indicator { left: 10px; bottom: calc(var(--hand-clear-bottom, 180px) + 14px); font-size: 0.92rem; padding: 5px 12px; }
       .summary-score-stack { align-items: flex-start; }
-      .wait-preview {
-        bottom: var(--hand-clear-bottom, 165px);
-        padding: 5px 10px;
-      }
       .action-popup {
-        bottom: calc(var(--hand-clear-bottom, 165px) + 48px);
+        bottom: calc(var(--hand-clear-bottom, 165px) + 10px);
         padding: 8px 10px;
       }
       .action-popup.open {
@@ -1777,7 +1780,7 @@
         font-size: 0.96rem;
       }
       .choice-banner {
-        bottom: calc(var(--hand-clear-bottom, 165px) + 48px);
+        bottom: calc(var(--hand-clear-bottom, 165px) + 10px);
       }
       .lite-river { grid-template-columns: repeat(6, 28px); }
       .lite-hand-row { gap: 3px; }
@@ -1807,11 +1810,10 @@
       .dora-slot { min-width: 28px; min-height: 36px; }
       .tile-sm { width: 28px; height: 36px; }
       .tile-sm .tile-glyph-svg { width: 22px; height: 22px; }
-      .tenpai-indicator { left: 12px; bottom: calc(var(--hand-clear-bottom, 108px) + 4px); font-size: 0.92rem; padding: 5px 12px; }
-      .wait-preview { bottom: var(--hand-clear-bottom, 108px); }
-      .action-popup { bottom: calc(var(--hand-clear-bottom, 108px) + 46px); padding: 6px 10px; }
+      .tenpai-indicator { left: 12px; bottom: calc(var(--hand-clear-bottom, 108px) + 14px); font-size: 0.92rem; padding: 5px 12px; }
+      .action-popup { bottom: calc(var(--hand-clear-bottom, 108px) + 10px); padding: 6px 10px; }
       .popup-btn, .popup-skip { height: 40px; min-width: 80px; font-size: 0.9rem; }
-      .choice-banner { bottom: calc(var(--hand-clear-bottom, 108px) + 46px); }
+      .choice-banner { bottom: calc(var(--hand-clear-bottom, 108px) + 10px); }
     }
   </style>
 </head>
@@ -1886,12 +1888,7 @@
       <button class="btn-hud btn-menu-trigger" id="btnMenu" type="button">&#8801; MENU</button>
     </div>
 
-    <!-- Wait Tile Preview Above Standing Hand (Icons Only) -->
-    <div class="wait-preview" id="waitPreview" aria-live="polite">
-      <div class="wait-tiles" id="waitTiles"></div>
-    </div>
-
-    <!-- Action Popup Placed Between Discard River & Standing Hand (TSUMO / KAN only, no skip) -->
+    <!-- Action Popup Placed Cleanly Above Standing Hand (TSUMO / KAN only, no skip) -->
     <div class="action-popup" id="actionPopup">
       <button class="popup-btn tsumo" id="btnTsumo" type="button">TSUMO</button>
       <button class="popup-btn kan" id="btnKan" type="button">KAN</button>
@@ -2011,14 +2008,6 @@
             <svg class="icon-off" viewBox="0 0 24 24"><use href="#icon-vol-off"></use></svg>
           </button>
           <input class="menu-slider" id="sliderMaster" type="range" min="0" max="100" value="100" aria-label="Master Volume" />
-        </div>
-        <div class="audio-row">
-          <span class="audio-label">VOICE</span>
-          <button class="btn-mute" id="btnMuteVoice" type="button" aria-label="Mute Voice">
-            <svg class="icon-on" viewBox="0 0 24 24"><use href="#icon-vol-on"></use></svg>
-            <svg class="icon-off" viewBox="0 0 24 24"><use href="#icon-vol-off"></use></svg>
-          </button>
-          <input class="menu-slider" id="sliderVoice" type="range" min="0" max="100" value="90" aria-label="Voice Volume" />
         </div>
         <div class="audio-row">
           <span class="audio-label">SE</span>

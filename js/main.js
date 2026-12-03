@@ -18,7 +18,6 @@
     getAvailableKakans,
     findWinEvaluationWithShapeCheck,
     isHandTenpai,
-    getWaitingTileTypesAfterDiscard,
     registerGlobalLogicDebug
   } = NS.Logic;
 
@@ -27,15 +26,12 @@
   const {
     injectTileSvgDefs,
     createTileElement,
-    createRedSilhouetteSVG,
-    createSanLabelElement,
-    createIsshokuLabelElement,
     createSideTileIconSVG
   } = NS.TileAssets;
 
   const HAN_MARK = "\u2666\uFE0E";
 
-  const { AudioEngine, AUDIO_FILES } = NS.Audio;
+  const { AudioEngine } = NS.Audio;
   const { TableRenderer3D, TableRendererLite } = NS;
 
   injectTileSvgDefs();
@@ -88,7 +84,6 @@
     melds: [],
     lastDrawnUid: null,
     preserveDrawnGap: false,
-    previewTileUid: null,
     isRinshan: false,
     diceRollEnabled: loadDiceRollSetting(),
     phase: "title", // 'title' | 'player' | 'animating' | 'choosing' | 'roundClear' | 'gameOver'
@@ -106,7 +101,7 @@
     pendingNextMaxWall: BASE_MAX_WALL_SIZE
   };
 
-  registerGlobalLogicDebug({ AUDIO_FILES, state });
+  registerGlobalLogicDebug({ state });
 
   const dom = {
     appShell: document.getElementById("appShell"),
@@ -125,8 +120,6 @@
     autoControls: document.getElementById("autoControls"),
     btnAutoSpeed: document.getElementById("btnAutoSpeed"),
     btnMenu: document.getElementById("btnMenu"),
-    waitPreview: document.getElementById("waitPreview"),
-    waitTiles: document.getElementById("waitTiles"),
     actionPopup: document.getElementById("actionPopup"),
     btnTsumo: document.getElementById("btnTsumo"),
     btnKan: document.getElementById("btnKan"),
@@ -164,8 +157,6 @@
     btnMenuClose: document.getElementById("btnMenuClose"),
     btnMuteMaster: document.getElementById("btnMuteMaster"),
     sliderMaster: document.getElementById("sliderMaster"),
-    btnMuteVoice: document.getElementById("btnMuteVoice"),
-    sliderVoice: document.getElementById("sliderVoice"),
     btnMuteSe: document.getElementById("btnMuteSe"),
     sliderSe: document.getElementById("sliderSe"),
     btnMuteBgm: document.getElementById("btnMuteBgm"),
@@ -205,7 +196,6 @@
   function renderAudioMenuUI() {
     const chMap = [
       ["master", dom.btnMuteMaster, dom.sliderMaster],
-      ["voice", dom.btnMuteVoice, dom.sliderVoice],
       ["se", dom.btnMuteSe, dom.sliderSe],
       ["bgm", dom.btnMuteBgm, dom.sliderBgm]
     ];
@@ -231,8 +221,8 @@
 
     const w = state.wall.length;
     const rawHandCount = state.hand.filter(Boolean).length;
-    const isPreDeal = state.phase === "animating" && state.hand.length === 0 && state.discards.length === 0 && state.melds.length === 0;
-    const handCount = state.phase === "title" ? INITIAL_HAND_SIZE : (isPreDeal ? INITIAL_HAND_SIZE : rawHandCount);
+    const isDealingStage = state.phase === "animating" && state.discards.length === 0 && state.melds.length === 0 && rawHandCount < INITIAL_HAND_SIZE;
+    const handCount = state.phase === "title" ? INITIAL_HAND_SIZE : (isDealingStage ? INITIAL_HAND_SIZE : rawHandCount);
     const curTotal = state.phase === "title" ? INITIAL_WALL_SIZE + INITIAL_HAND_SIZE : (w + handCount);
     const maxTotal = state.maxWallSize + INITIAL_HAND_SIZE;
     dom.hudWall.textContent = `${curTotal} / ${maxTotal}`;
@@ -264,45 +254,11 @@
       dom.hudDoraSlot.appendChild(placeholder);
     }
 
-    const showTenpai = state.isTenpai && (state.phase === "player" || state.phase === "choosing");
+    const showTenpai = state.isTenpai && (state.phase === "player" || state.phase === "choosing" || state.phase === "animating");
     dom.tenpaiIndicator.classList.toggle("active", showTenpai);
 
     dom.autoControls.classList.toggle("active", state.playMode === "auto" && state.phase !== "title");
     dom.btnAutoSpeed.textContent = `${state.autoSpeed}x`;
-  }
-
-  function renderWaitPreview(uid) {
-    state.previewTileUid = uid === undefined ? null : uid;
-    if (
-      state.previewTileUid === null ||
-      state.phase !== "player" ||
-      state.playMode !== "manual" ||
-      state.paused
-    ) {
-      dom.waitPreview.classList.remove("open");
-      dom.waitTiles.innerHTML = "";
-      return;
-    }
-
-    const waits = getWaitingTileTypesAfterDiscard(
-      state.hand,
-      state.previewTileUid,
-      state.melds,
-      state.wall.length,
-      state.doraType
-    );
-
-    if (waits.length === 0) {
-      dom.waitPreview.classList.remove("open");
-      dom.waitTiles.innerHTML = "";
-      return;
-    }
-
-    dom.waitTiles.innerHTML = "";
-    for (const t of waits) {
-      dom.waitTiles.appendChild(createTileElement(t, "tile-xs", "", state.doraType === t, false));
-    }
-    dom.waitPreview.classList.add("open");
   }
 
   function renderActionPopup() {
@@ -324,7 +280,7 @@
     dom.actionPopup.classList.add("open");
   }
 
-  function syncBoard(animateDrawUid = null) {
+  function syncBoard(animateDrawUids = null) {
     if (!renderer) return;
     const manualInteractive = state.phase === "player" && state.playMode === "manual" && !state.paused;
     renderer.syncState({
@@ -335,17 +291,28 @@
       roundStartWallCount: state.roundStartWallCount,
       lastDrawnUid: state.lastDrawnUid,
       preserveDrawnGap: state.preserveDrawnGap,
-      animateDrawUid,
+      animateDrawUids,
       doraType: state.doraType,
       interactive: manualInteractive
     });
   }
 
-  function renderAll(animateDrawUid = null) {
+  function renderAll(animateDrawUids = null) {
     renderHUD();
-    renderWaitPreview(null);
     renderActionPopup();
-    syncBoard(animateDrawUid);
+    syncBoard(animateDrawUids);
+  }
+
+  function updateTenpaiFromWaitingHand(handTiles, wallCountOverride = null) {
+    const effectiveWall = wallCountOverride !== null ? wallCountOverride : state.wall.length;
+    const clean = handTiles.filter(Boolean);
+    state.isTenpai = effectiveWall > 0 && isHandTenpai(
+      clean,
+      state.melds,
+      effectiveWall,
+      state.doraType,
+      false
+    );
   }
 
   function refreshActions() {
@@ -371,14 +338,6 @@
       meld: opt.toMeld
     }));
     state.actions.kanActions = [...kans, ...kakans];
-
-    state.isTenpai = isHandTenpai(
-      cleanHand,
-      state.melds,
-      state.wall.length,
-      state.doraType,
-      state.isRinshan
-    );
   }
 
   async function playRoundSplash(roundNum, runId) {
@@ -471,7 +430,7 @@
     });
   }
 
-  function playCutIn(romajiText, audioKey, variant = "kan", runId = state.runId) {
+  function playCutIn(romajiText, variant = "kan", runId = state.runId) {
     return new Promise((resolve) => {
       if (state.runId !== runId) {
         resolve();
@@ -479,22 +438,24 @@
       }
       dom.cutinRomaji.textContent = romajiText;
 
-      dom.cutinOverlay.classList.remove("active", "secret", "yakuman");
+      dom.cutinOverlay.classList.remove("active", "secret", "yakuman", "tsumo-fast");
       void dom.cutinOverlay.offsetWidth;
 
+      const isTsumoFast = variant === "tsumo";
+      if (isTsumoFast) dom.cutinOverlay.classList.add("tsumo-fast");
       if (variant === "secret") dom.cutinOverlay.classList.add("secret");
       if (variant === "yakuman") dom.cutinOverlay.classList.add("yakuman");
       dom.cutinOverlay.classList.add("active");
 
-      if (renderer) renderer.triggerShake();
+      if (renderer) renderer.triggerShake(variant === "kan" ? 0.72 : 1.0, 0.36);
 
-      const isHeavy = variant !== "kan";
-      SoundFX.playCutinVoice(audioKey, romajiText, isHeavy);
+      SoundFX.playCutinSe(variant);
 
+      const durationMs = isTsumoFast ? 940 : 1320;
       window.setTimeout(() => {
-        dom.cutinOverlay.classList.remove("active", "secret", "yakuman");
+        dom.cutinOverlay.classList.remove("active", "secret", "yakuman", "tsumo-fast");
         resolve();
-      }, 1380);
+      }, durationMs);
     });
   }
 
@@ -529,18 +490,28 @@
 
     state.doraType = doraResult;
     renderHUD();
-    if (!(await waitPausableMs(160, runId))) return;
+    if (!(await waitPausableMs(150, runId))) return;
 
-    // Step 2: Deal initial 8-tile hand (with Dora styling already active), then draw 1st tile from wall
+    // Step 2: Mahjong-style rhythmic dealing (4 -> 4 -> 1)
+    const batch1 = deck.hand.slice(0, 4);
+    state.hand = batch1;
+    SoundFX.dealBatch(4);
+    renderAll(batch1.map((t) => t.uid));
+    if (!(await waitPausableMs(180, runId))) return;
+
+    const batch2 = deck.hand.slice(4, 8);
     state.hand = deck.hand;
-    renderAll(null);
-    if (!(await waitPausableMs(220, runId))) return;
+    SoundFX.dealBatch(4);
+    updateTenpaiFromWaitingHand(state.hand);
+    renderAll(batch2.map((t) => t.uid));
+    if (!(await waitPausableMs(180, runId))) return;
 
     const drawn = state.wall.shift();
     state.hand.push(drawn);
     state.lastDrawnUid = drawn.uid;
+    SoundFX.dealBatch(1);
     renderAll(drawn.uid);
-    if (!(await waitPausableMs(240, runId))) return;
+    if (!(await waitPausableMs(210, runId))) return;
 
     state.phase = "player";
     refreshActions();
@@ -570,7 +541,7 @@
     dom.roundClearModal.classList.remove("open");
     dom.gameOverModal.classList.remove("open");
     dom.diceOverlay.classList.remove("active", "landed", "mode-dora", "mode-rinshan");
-    dom.cutinOverlay.classList.remove("active", "secret", "yakuman");
+    dom.cutinOverlay.classList.remove("active", "secret", "yakuman", "tsumo-fast");
     dom.roundSplash.classList.remove("active", "high-round");
 
     startRound(INITIAL_WALL_SIZE, myRunId);
@@ -598,9 +569,8 @@
     dom.gameOverModal.classList.remove("open");
     dom.choiceBanner.classList.remove("open");
     dom.actionPopup.classList.remove("open");
-    dom.waitPreview.classList.remove("open");
     dom.diceOverlay.classList.remove("active", "landed", "mode-dora", "mode-rinshan");
-    dom.cutinOverlay.classList.remove("active", "secret", "yakuman");
+    dom.cutinOverlay.classList.remove("active", "secret", "yakuman", "tsumo-fast");
     dom.roundSplash.classList.remove("active", "high-round");
     dom.titleScreen.classList.add("open");
 
@@ -623,9 +593,10 @@
     }
     state.hand = sortHand(consumed.remaining);
     state.melds.push({ ...kanDef, rinshanFlags: consumed.rinshanFlags });
+    updateTenpaiFromWaitingHand(state.hand, Math.max(1, state.wall.length));
     renderAll(null);
 
-    await playCutIn(kanDef.romaji, kanDef.id.toLowerCase(), "kan", runId);
+    await playCutIn(kanDef.romaji, "kan", runId);
     if (state.runId !== runId) return;
 
     const bonusType = await playNkoDice("RINSHAN", null, runId);
@@ -635,8 +606,9 @@
     state.hand.push(bonusTile);
     state.lastDrawnUid = bonusTile.uid;
     state.isRinshan = true;
+    SoundFX.dealBatch(1);
     renderAll(bonusTile.uid);
-    if (!(await waitPausableMs(230, runId))) return;
+    if (!(await waitPausableMs(210, runId))) return;
 
     state.phase = "player";
     refreshActions();
@@ -673,10 +645,11 @@
     nextFlags.splice(insertIdx, 0, reqFlag);
 
     state.melds[kakanOption.targetMeldIndex] = { ...kakanOption.toMeld, rinshanFlags: nextFlags };
+    updateTenpaiFromWaitingHand(state.hand, Math.max(1, state.wall.length));
     renderAll(null);
 
     const variant = kakanOption.toMeld.isSecret ? "secret" : "kan";
-    await playCutIn(kakanOption.toMeld.romaji, kakanOption.toMeld.id.toLowerCase(), variant, runId);
+    await playCutIn(kakanOption.toMeld.romaji, variant, runId);
     if (state.runId !== runId) return;
 
     const bonusType = await playNkoDice("RINSHAN", null, runId);
@@ -686,8 +659,9 @@
     state.hand.push(bonusTile);
     state.lastDrawnUid = bonusTile.uid;
     state.isRinshan = true;
+    SoundFX.dealBatch(1);
     renderAll(bonusTile.uid);
-    if (!(await waitPausableMs(230, runId))) return;
+    if (!(await waitPausableMs(210, runId))) return;
 
     state.phase = "player";
     refreshActions();
@@ -742,32 +716,43 @@
   async function handleTsumo(runId = state.runId) {
     if (state.runId !== runId || state.phase !== "player" || !state.actions.winEval) return;
     const win = state.actions.winEval;
+    state.isTenpai = false;
     state.phase = "animating";
     state.popupDismissed = false;
     renderAll(null);
 
-    // Stage 1: "TSUMO!" voice + flip ONLY the rightmost winning tile flat
-    SoundFX.playTsumoVoice();
+    // Stage 1: TSUMO cut-in with high-impact SE right before slamming winning tiles
+    await playCutIn("TSUMO", "tsumo", runId);
+    if (state.runId !== runId) return;
+
+    // Stage 2: Forcefully slam ONLY the rightmost winning tile + hard SE + micro-shake on impact
+    const onSingleImpact = () => {
+      if (state.runId !== runId) return;
+      SoundFX.tileSlam(1.25);
+      if (renderer) renderer.triggerShake(0.48, 0.16);
+    };
     if (renderer && typeof renderer.playTsumoRevealSingle === "function") {
-      await renderer.playTsumoRevealSingle();
+      await renderer.playTsumoRevealSingle(onSingleImpact);
       if (state.runId !== runId) return;
     }
 
-    // Stage 2: Crisp tile-hit SE + brief beat (~0.19s)
-    SoundFX.tileSlap(1.0);
-    if (!(await waitPausableMs(190, runId))) return;
+    if (!(await waitPausableMs(150, runId))) return;
 
-    // Stage 3: Flip all remaining hand tiles + cascade tile slap SEs
-    SoundFX.tileSlapAll();
+    // Stage 3: Forcefully slam all remaining hand tiles + cascade slam SE + micro-shake on impact
+    const onRestImpact = () => {
+      if (state.runId !== runId) return;
+      SoundFX.tileSlamAll();
+      if (renderer) renderer.triggerShake(0.74, 0.22);
+    };
     if (renderer && typeof renderer.playTsumoRevealRest === "function") {
-      await renderer.playTsumoRevealRest();
+      await renderer.playTsumoRevealRest(onRestImpact);
       if (state.runId !== runId) return;
     } else if (renderer && typeof renderer.playTsumoReveal === "function") {
       await renderer.playTsumoReveal();
       if (state.runId !== runId) return;
     }
 
-    if (!(await waitPausableMs(160, runId))) return;
+    if (!(await waitPausableMs(180, runId))) return;
 
     const remainingWall = state.wall.length;
     const currMaxWall = state.maxWallSize;
@@ -785,20 +770,20 @@
     state.pendingNextMaxWall = nextMaxWall;
     state.pendingNextWallCount = nextWallCount;
 
-    // Stage 4: Cut-ins play strictly AFTER every tile has finished revealing
+    // Stage 4: Special yaku cut-ins play strictly AFTER every tile has finished slamming
     let playedCutin = false;
     if (win.hasOsechinko) {
-      await playCutIn("OSECHINKO", "osechinko", "secret", runId);
+      await playCutIn("OSECHINKO", "secret", runId);
       if (state.runId !== runId) return;
       playedCutin = true;
     }
     if (win.isSan) {
-      await playCutIn(win.sanCutinText, win.sanAudioKey, "san", runId);
+      await playCutIn(win.sanCutinText, "san", runId);
       if (state.runId !== runId) return;
       playedCutin = true;
     }
     if (win.isKazoeYakuman) {
-      await playCutIn("YAKUMAN", "yakuman", "yakuman", runId);
+      await playCutIn("YAKUMAN", "yakuman", runId);
       if (state.runId !== runId) return;
       playedCutin = true;
     }
@@ -809,31 +794,88 @@
     showRoundClearModal(win, remainingWall, nextWallCount, currMaxWall, nextMaxWall, overheal, earnedPoints, runId);
   }
 
-  function buildBonusRowLeftElement(bonus) {
-    const wrap = document.createElement("div");
-    wrap.className = "result-row-left";
+  function buildUnifiedYakuRows(win) {
+    const meldRows = [];
+    const bonusRows = [];
 
-    if (bonus.kind === "secret_yakuman") {
-      const strip = document.createElement("span");
-      strip.className = "yaku-silhouette-strip";
-      for (const t of bonus.tiles) {
-        strip.appendChild(createRedSilhouetteSVG(t));
-      }
-      wrap.appendChild(strip);
-      const lbl = document.createElement("strong");
-      lbl.textContent = "SECRET YAKUMAN";
-      wrap.appendChild(lbl);
-      return wrap;
-    }
-
-    const lbl = document.createElement("strong");
-    if (bonus.kind === "dora") {
-      lbl.textContent = `DORA ×${bonus.doraCount || bonus.han}`;
+    if (win.isSan) {
+      const unitHan = win.allMelds[0] ? win.allMelds[0].han : 0;
+      meldRows.push({
+        label: `SAN-${win.sanBase}`,
+        han: unitHan * 3 + 6
+      });
     } else {
-      lbl.textContent = bonus.label || bonus.romaji || "";
+      const grouped = new Map();
+      for (const m of win.allMelds) {
+        if (!grouped.has(m.id)) {
+          grouped.set(m.id, { meld: m, count: 0 });
+        }
+        grouped.get(m.id).count += 1;
+      }
+
+      const hasIpekoBonus = win.bonuses.some((b) => b.kind === "ipeko");
+      let mergedIpeko = false;
+      for (const { meld, count } of grouped.values()) {
+        if (hasIpekoBonus && !mergedIpeko && count >= 2) {
+          mergedIpeko = true;
+          meldRows.push({
+            label: `RYAN-${meld.id}`,
+            han: meld.han * 2 + 1
+          });
+          if (count === 3 && meld.han > 0) {
+            meldRows.push({
+              label: meld.id,
+              han: meld.han
+            });
+          }
+        } else if (meld.han > 0) {
+          for (let i = 0; i < count; i++) {
+            meldRows.push({
+              label: meld.id,
+              han: meld.han
+            });
+          }
+        }
+      }
     }
-    wrap.appendChild(lbl);
-    return wrap;
+
+    for (const b of win.bonuses) {
+      if (b.kind === "san" || b.kind === "ipeko") continue;
+      if (b.kind === "dora") {
+        bonusRows.push({
+          label: `DORA ×${b.doraCount || b.han}`,
+          han: b.han
+        });
+      } else {
+        bonusRows.push({
+          label: b.label || b.romaji || "",
+          han: b.han
+        });
+      }
+    }
+
+    return { meldRows, bonusRows };
+  }
+
+  function createResultTextRow(labelText, rightText, isGold = false) {
+    const row = document.createElement("div");
+    row.className = "result-row";
+
+    const left = document.createElement("div");
+    left.className = "result-row-left";
+    const strong = document.createElement("strong");
+    strong.className = "result-yaku-name";
+    if (isGold) strong.style.color = "var(--gold)";
+    strong.textContent = labelText;
+    left.appendChild(strong);
+
+    const right = document.createElement("div");
+    right.className = "result-row-right";
+    right.textContent = rightText;
+
+    row.appendChild(left);
+    row.appendChild(right);
+    return row;
   }
 
   async function showRoundClearModal(win, remainingWall, nextWallCount, currMaxWall, nextMaxWall, overheal, earnedPoints, runId) {
@@ -852,18 +894,19 @@
       totalHandTiles += m.tiles.length;
     }
     dom.clearHandStrip.style.setProperty("--hand-tile-count", String(Math.max(1, totalHandTiles)));
-    for (const m of win.allMelds) {
+    for (let mIdx = 0; mIdx < win.allMelds.length; mIdx++) {
+      const m = win.allMelds[mIdx];
       for (let i = 0; i < m.tiles.length; i++) {
         const t = m.tiles[i];
         const isRin = Boolean(m.rinshanFlags && m.rinshanFlags[i]);
-        dom.clearHandStrip.appendChild(createTileElement(t, "tile-result-hand", "", state.doraType === t, isRin));
+        const gapCls = (mIdx > 0 && i === 0) ? "meld-gap-left" : "";
+        dom.clearHandStrip.appendChild(createTileElement(t, "tile-result-hand", gapCls, state.doraType === t, isRin));
       }
     }
 
     if (win.hasOsechinko) {
       // Exclusive OSECHINKO display: hide all other melds & yaku rows
       dom.clearBonusList.style.display = "none";
-      const oseMeld = win.allMelds.find((m) => m.id === "OSECHINKO") || { tiles: ["F", "G", "C", "D", "E"], rinshanFlags: [] };
       const showcase = document.createElement("div");
       showcase.className = "osechinko-showcase";
 
@@ -877,70 +920,37 @@
       title.textContent = "OSECHINKO";
       showcase.appendChild(title);
 
-      const strip = document.createElement("div");
-      strip.className = "yaku-silhouette-strip";
-      for (let i = 0; i < oseMeld.tiles.length; i++) {
-        const t = oseMeld.tiles[i];
-        strip.appendChild(createRedSilhouetteSVG(t, "yaku-silhouette-svg silhouette-lg"));
-      }
-      showcase.appendChild(strip);
+      const rank = document.createElement("div");
+      rank.className = "result-yaku-name";
+      rank.style.color = "#7cd4ae";
+      rank.textContent = "YAKUMAN";
+      showcase.appendChild(rank);
+
       dom.clearMeldList.appendChild(showcase);
 
       dom.clearTotalHan.textContent = "SECRET YAKUMAN";
     } else {
-      dom.clearBonusList.style.display = "";
-      for (const m of win.allMelds) {
-        const row = document.createElement("div");
-        row.className = "result-row";
+      const { meldRows, bonusRows } = buildUnifiedYakuRows(win);
 
-        const left = document.createElement("div");
-        left.className = "result-row-left";
-        const strip = document.createElement("span");
-        strip.className = "yaku-silhouette-strip";
-        for (let i = 0; i < m.tiles.length; i++) {
-          strip.appendChild(createRedSilhouetteSVG(m.tiles[i]));
-        }
-        left.appendChild(strip);
-
-        const right = document.createElement("div");
-        right.className = "result-row-right";
-        right.textContent = m.isSecretYakuman ? "YAKUMAN" : `${HAN_MARK}${m.han}`;
-
-        row.appendChild(left);
-        row.appendChild(right);
-        dom.clearMeldList.appendChild(row);
+      for (const r of meldRows) {
+        dom.clearMeldList.appendChild(createResultTextRow(r.label, `${HAN_MARK}${r.han}`));
       }
 
-      for (const b of win.bonuses) {
-        const row = document.createElement("div");
-        row.className = "result-row";
-        row.appendChild(buildBonusRowLeftElement(b));
-
-        const right = document.createElement("div");
-        right.className = "result-row-right";
-        right.textContent = b.kind === "secret_yakuman" ? "YAKUMAN" : `${HAN_MARK}${b.han}`;
-        row.appendChild(right);
-
-        dom.clearBonusList.appendChild(row);
+      for (const r of bonusRows) {
+        dom.clearBonusList.appendChild(createResultTextRow(r.label, `${HAN_MARK}${r.han}`));
       }
 
       if (overheal && overheal.overflowTiles >= 1) {
-        const ohRow = document.createElement("div");
-        ohRow.className = "result-row";
-        const left = document.createElement("div");
-        left.className = "result-row-left";
-        const strong = document.createElement("strong");
-        strong.style.color = "var(--gold)";
-        strong.textContent = `OVERHEAL (+${overheal.overflowTiles})`;
-        left.appendChild(strong);
-        const right = document.createElement("div");
-        right.className = "result-row-right";
-        right.textContent = `+${overheal.overhealPoints.toLocaleString()}pt`;
-        ohRow.appendChild(left);
-        ohRow.appendChild(right);
-        dom.clearBonusList.appendChild(ohRow);
+        dom.clearBonusList.appendChild(
+          createResultTextRow(
+            `OVERHEAL (+${overheal.overflowTiles})`,
+            `+${overheal.overhealPoints.toLocaleString()}pt`,
+            true
+          )
+        );
       }
 
+      dom.clearBonusList.style.display = dom.clearBonusList.children.length > 0 ? "" : "none";
       dom.clearTotalHan.textContent = win.rankName ? `${HAN_MARK}${win.totalHan} — ${win.rankName}` : `${HAN_MARK}${win.totalHan}`;
     }
 
@@ -1016,6 +1026,7 @@
     state.popupDismissed = false;
     state.phase = "animating";
     SoundFX.discard();
+    updateTenpaiFromWaitingHand(state.hand);
 
     renderAll(null);
     if (!(await waitPausableMs(280, runId))) return;
@@ -1089,7 +1100,6 @@
     dom.btnMenuClose.textContent = "CLOSE";
     renderAudioMenuUI();
     dom.menuModal.classList.add("open");
-    renderWaitPreview(null);
     renderActionPopup();
     syncBoard(null);
   }
@@ -1182,7 +1192,6 @@
 
     const channelBindings = [
       ["master", dom.btnMuteMaster, dom.sliderMaster],
-      ["voice", dom.btnMuteVoice, dom.sliderVoice],
       ["se", dom.btnMuteSe, dom.sliderSe],
       ["bgm", dom.btnMuteBgm, dom.sliderBgm]
     ];
@@ -1242,9 +1251,6 @@
         if (state.playMode === "manual" && !state.paused) {
           handleDiscard(uid, state.runId);
         }
-      },
-      onPreviewTile: (uid) => {
-        renderWaitPreview(uid);
       }
     };
 

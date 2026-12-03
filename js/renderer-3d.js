@@ -159,7 +159,6 @@
       this.lastDiscardedStartPos = null;
       this.hoveredUid = null;
       this.touchSelectedUid = null;
-      this.lastPreviewUid = null;
       this.dragState = null;
       this.interactive = false;
       this.prevDiscardCount = 0;
@@ -175,6 +174,8 @@
       this.baseCamPos = { x: 0.45, y: 10.0, z: 12.6 };
       this.baseCamTarget = { x: 0.45, y: 0.0, z: 1.1 };
       this.shakeTimeLeft = 0;
+      this.shakeDuration = 0.40;
+      this.shakeIntensity = 1.0;
 
       this.rafId = null;
       this.lastTime = 0;
@@ -373,15 +374,6 @@
       document.documentElement.style.setProperty("--hand-clear-bottom", `${clampedPx}px`);
     }
 
-    _emitPreview(uid) {
-      const normalized = uid === undefined ? null : uid;
-      if (this.lastPreviewUid === normalized) return;
-      this.lastPreviewUid = normalized;
-      if (this.callbacks.onPreviewTile) {
-        this.callbacks.onPreviewTile(normalized);
-      }
-    }
-
     _updatePointerNDC(clientX, clientY) {
       const rect = this.renderer.domElement.getBoundingClientRect();
       this.pointerNDC.x = ((clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1;
@@ -419,15 +411,11 @@
       const hit = this._pickHandTile();
       this.hoveredUid = hit ? hit.userData.uid : null;
       this.renderer.domElement.style.cursor = this.hoveredUid !== null ? "pointer" : "default";
-      this._emitPreview(this.interactive ? this.hoveredUid : null);
     }
 
     _handlePointerLeave() {
       this.hoveredUid = null;
       this.renderer.domElement.style.cursor = "default";
-      if (!this.dragState) {
-        this._emitPreview(this.touchSelectedUid);
-      }
     }
 
     _handlePointerDown(e) {
@@ -437,14 +425,12 @@
       if (!hit) {
         this.touchSelectedUid = null;
         this.dragState = null;
-        this._emitPreview(null);
         return;
       }
       const uid = hit.userData.uid;
       if (e.pointerType === "touch") {
         const wasAlreadySelected = this.touchSelectedUid === uid;
         this.touchSelectedUid = uid;
-        this._emitPreview(uid);
         this.dragState = {
           uid,
           pointerId: e.pointerId,
@@ -465,7 +451,6 @@
         }
       } else {
         this.touchSelectedUid = null;
-        this._emitPreview(null);
         this._notifyDiscard(uid);
       }
     }
@@ -486,7 +471,6 @@
 
       if (!this.interactive) {
         this.touchSelectedUid = null;
-        this._emitPreview(null);
         return;
       }
 
@@ -494,20 +478,15 @@
       if (ds.isDragging) {
         if (ds.curDy >= upDist) {
           this.touchSelectedUid = null;
-          this._emitPreview(null);
           this._notifyDiscard(ds.uid, ds.mesh ? ds.mesh.position : null);
         } else {
-          // Drag cancelled near origin: keep tile selected & preview visible
           this.touchSelectedUid = ds.uid;
-          this._emitPreview(ds.uid);
         }
       } else if (ds.wasAlreadySelected) {
         this.touchSelectedUid = null;
-        this._emitPreview(null);
         this._notifyDiscard(ds.uid, ds.mesh ? ds.mesh.position : null);
       } else {
         this.touchSelectedUid = ds.uid;
-        this._emitPreview(ds.uid);
       }
     }
 
@@ -560,8 +539,10 @@
         map: faceTex,
         bumpMap: bumpTex,
         bumpScale: 0.04,
-        roughness: isGold ? 0.42 : 0.84,
-        metalness: isGold ? 0.42 : 0.01
+        roughness: isGold ? 0.42 : (isDora ? 0.56 : 0.84),
+        metalness: isGold ? 0.42 : (isDora ? 0.08 : 0.01),
+        emissive: (!isGold && isDora) ? new THREE.Color(0x242420) : new THREE.Color(0x000000),
+        emissiveIntensity: (!isGold && isDora) ? 0.34 : 0.0
       });
 
       const entry = {
@@ -669,17 +650,19 @@
         this.hoveredUid = null;
         this.touchSelectedUid = null;
         this.dragState = null;
-        this._emitPreview(null);
         if (this.renderer) this.renderer.domElement.style.cursor = "default";
       }
 
       const doraType = viewState.doraType;
+      const drawTargets = viewState.animateDrawUids !== undefined
+        ? viewState.animateDrawUids
+        : (viewState.animateDrawUid || null);
       this._syncWall(viewState.wallCount || 0, viewState.roundStartWallCount || 0);
       this.layoutHandTiles(
         viewState.hand,
         viewState.lastDrawnUid,
         doraType,
-        viewState.animateDrawUid || null,
+        drawTargets,
         Boolean(viewState.preserveDrawnGap)
       );
       this._syncDiscards(viewState.discards, doraType);
@@ -690,7 +673,7 @@
      * Recalculate every hand tile X coordinate strictly from the logical `hand` array.
      * Cancels any stale hand flight tweens so Kan/Kakan never leaves index 0 overlapping index 1.
      */
-    layoutHandTiles(hand, lastDrawnUid, doraType, animateDrawUid, preserveDrawnGap) {
+    layoutHandTiles(hand, lastDrawnUid, doraType, animateDrawUids, preserveDrawnGap) {
       // Cancel all existing hand animations and reveal state cleanly before recomputing slots
       this.handFlights = [];
       if (this.tsumoRevealAnim && this.tsumoRevealAnim.resolve) {
@@ -698,6 +681,12 @@
         this.tsumoRevealAnim = null;
         res();
       }
+
+      const drawAnimSet = new Set(
+        Array.isArray(animateDrawUids)
+          ? animateDrawUids
+          : (animateDrawUids ? [animateDrawUids] : [])
+      );
 
       const prevPositions = new Map(this.handPosCache);
       this.handPosCache.clear();
@@ -746,18 +735,18 @@
 
         this.handPosCache.set(tile.uid, { x: targetX, y: baseY, z: baseZ });
 
-        if (animateDrawUid && tile.uid === animateDrawUid) {
-          const sx = targetX + 0.55;
-          const sy = baseY + 1.45;
+        if (drawAnimSet.has(tile.uid)) {
+          const sx = targetX + 0.45;
+          const sy = baseY + 1.35;
           const sz = baseZ - 1.15;
           mesh.position.set(sx, sy, sz);
           this.handFlights.push({
             mesh,
             startPos: { x: sx, y: sy, z: sz },
             endPos: { x: targetX, y: baseY, z: baseZ },
-            arcHeight: 0.24,
+            arcHeight: 0.20,
             t: 0,
-            duration: 0.23
+            duration: drawAnimSet.size > 1 ? 0.17 : 0.21
           });
         } else {
           const prev = prevPositions.get(tile.uid);
@@ -781,7 +770,7 @@
       }
     }
 
-    _animateTsumoSubset(meshes, duration) {
+    _animateTsumoSubset(meshes, duration, onImpact = null) {
       return new Promise((resolve) => {
         const targets = (meshes || []).filter((m) => m && !m.userData.isRevealed);
         if (targets.length === 0) {
@@ -792,7 +781,6 @@
         this.hoveredUid = null;
         this.touchSelectedUid = null;
         this.dragState = null;
-        this._emitPreview(null);
         for (const mesh of targets) {
           mesh.userData.curLift = 0;
           mesh.position.x = mesh.userData.baseX;
@@ -805,26 +793,28 @@
           duration,
           startRot: STAND_TILT_X,
           endRot: -Math.PI * 0.5,
+          impactFired: false,
+          onImpact,
           resolve
         };
       });
     }
 
     /**
-     * Stage 1 Tsumo Reveal: flip ONLY the rightmost winning tile flat onto the felt.
+     * Stage 1 Tsumo Reveal: forcefully slam ONLY the rightmost winning tile onto the felt.
      */
-    playTsumoRevealSingle() {
+    playTsumoRevealSingle(onImpact = null) {
       if (this.handMeshes.length === 0) return Promise.resolve();
       const single = this.handMeshes[this.handMeshes.length - 1];
-      return this._animateTsumoSubset([single], 0.23);
+      return this._animateTsumoSubset([single], 0.14, onImpact);
     }
 
     /**
-     * Stage 2 Tsumo Reveal: flip all remaining standing hand tiles flat onto the felt.
+     * Stage 2 Tsumo Reveal: forcefully slam all remaining standing hand tiles onto the felt.
      */
-    playTsumoRevealRest() {
+    playTsumoRevealRest(onImpact = null) {
       if (this.handMeshes.length === 0) return Promise.resolve();
-      return this._animateTsumoSubset(this.handMeshes, 0.27);
+      return this._animateTsumoSubset(this.handMeshes, 0.16, onImpact);
     }
 
     /**
@@ -917,8 +907,10 @@
       }
     }
 
-    triggerShake() {
-      this.shakeTimeLeft = 0.44;
+    triggerShake(intensity = 1.0, duration = 0.40) {
+      this.shakeIntensity = Math.max(0.1, Number(intensity) || 1.0);
+      this.shakeDuration = Math.max(0.08, Number(duration) || 0.40);
+      this.shakeTimeLeft = this.shakeDuration;
     }
 
     _stepFlightArray(arr, dt) {
@@ -947,12 +939,16 @@
         anim.t = Math.min(anim.duration, anim.t + dt);
         const p = anim.t / anim.duration;
         let ease;
-        if (p < 0.78) {
-          const u = p / 0.78;
-          ease = u * u;
+        if (p < 0.84) {
+          const u = p / 0.84;
+          ease = u * u * u;
         } else {
-          const u = (p - 0.78) / 0.22;
-          ease = 1.0 - Math.sin(u * Math.PI) * 0.07;
+          if (!anim.impactFired) {
+            anim.impactFired = true;
+            if (typeof anim.onImpact === "function") anim.onImpact();
+          }
+          const u = (p - 0.84) / 0.16;
+          ease = 1.0 - Math.sin(u * Math.PI) * 0.035;
         }
         const curRot = anim.startRot + (anim.endRot - anim.startRot) * ease;
         const curY = standingBaseY(curRot);
@@ -1001,7 +997,7 @@
 
       if (this.shakeTimeLeft > 0) {
         this.shakeTimeLeft = Math.max(0, this.shakeTimeLeft - dt);
-        const amp = (this.shakeTimeLeft / 0.44) * 0.22;
+        const amp = (this.shakeTimeLeft / this.shakeDuration) * 0.22 * this.shakeIntensity;
         this.camera.position.set(
           this.baseCamPos.x + (Math.random() - 0.5) * amp,
           this.baseCamPos.y + (Math.random() - 0.5) * amp * 0.6,

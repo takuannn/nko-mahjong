@@ -43,26 +43,23 @@
       this.riverEl = this.container.querySelector("#liteRiver");
       this.meldsEl = this.container.querySelector("#liteMelds");
       this.handEl = this.container.querySelector("#liteHand");
-      this.lastPreviewUid = null;
     }
 
     isPhysicsAvailable() {
       return false;
     }
 
-    _emitPreview(uid) {
-      const n = uid === undefined ? null : uid;
-      if (this.lastPreviewUid === n) return;
-      this.lastPreviewUid = n;
-      if (this.callbacks.onPreviewTile) this.callbacks.onPreviewTile(n);
-    }
-
     syncState(viewState) {
-      const { hand, discards, melds, lastDrawnUid, doraType, interactive, animateDrawUid, preserveDrawnGap, wallCount } = viewState;
+      const { hand, discards, melds, lastDrawnUid, doraType, interactive, animateDrawUid, animateDrawUids, preserveDrawnGap, wallCount } = viewState;
       if (!interactive) {
         this.touchSelectedUid = null;
-        this._emitPreview(null);
       }
+
+      const drawAnimSet = new Set(
+        Array.isArray(animateDrawUids)
+          ? animateDrawUids
+          : (animateDrawUids ? [animateDrawUids] : (animateDrawUid ? [animateDrawUid] : []))
+      );
 
       if (this.wallEl) {
         this.wallEl.innerHTML = "";
@@ -115,22 +112,19 @@
         const isDora = Boolean(doraType && tile.type === doraType);
         const cls = [
           isDrawnSlot ? "drawn" : "",
-          animateDrawUid && tile.uid === animateDrawUid ? "draw-in" : "",
+          drawAnimSet.has(tile.uid) ? "draw-in" : "",
           interactive ? "" : "disabled",
           this.touchSelectedUid === tile.uid ? "selected" : ""
         ].filter(Boolean).join(" ");
 
         const el = createTileElement(tile.type, "hand-tile", cls, isDora, Boolean(tile.isRinshanTile));
         if (interactive) {
-          el.addEventListener("pointerenter", () => this._emitPreview(tile.uid));
-          el.addEventListener("pointerleave", () => this._emitPreview(this.touchSelectedUid));
           el.addEventListener("pointerdown", (e) => {
             if (e.pointerType === "touch") {
               const startX = e.clientX;
               const startY = e.clientY;
               const wasSelected = this.touchSelectedUid === tile.uid;
               this.touchSelectedUid = tile.uid;
-              this._emitPreview(tile.uid);
               let dragging = false;
 
               const onMove = (ev) => {
@@ -149,11 +143,9 @@
                 const dy = startY - ev.clientY;
                 if (dragging && dy >= 50) {
                   this.touchSelectedUid = null;
-                  this._emitPreview(null);
                   if (this.callbacks.onDiscard) this.callbacks.onDiscard(tile.uid);
                 } else if (!dragging && wasSelected) {
                   this.touchSelectedUid = null;
-                  this._emitPreview(null);
                   if (this.callbacks.onDiscard) this.callbacks.onDiscard(tile.uid);
                 } else {
                   this.syncState(viewState);
@@ -163,7 +155,6 @@
               window.addEventListener("pointerup", onUp);
               window.addEventListener("pointercancel", onUp);
             } else {
-              this._emitPreview(null);
               if (this.callbacks.onDiscard) this.callbacks.onDiscard(tile.uid);
             }
           });
@@ -172,25 +163,31 @@
       }
     }
 
-    playTsumoRevealSingle() {
+    playTsumoRevealSingle(onImpact = null) {
       return new Promise((resolve) => {
         if (!this.handEl || !this.handEl.lastElementChild) {
           resolve();
           return;
         }
         this.handEl.lastElementChild.classList.add("single-revealed");
-        window.setTimeout(resolve, 230);
+        if (typeof onImpact === "function") {
+          window.setTimeout(onImpact, 118);
+        }
+        window.setTimeout(resolve, 140);
       });
     }
 
-    playTsumoRevealRest() {
+    playTsumoRevealRest(onImpact = null) {
       return new Promise((resolve) => {
         if (!this.handEl) {
           resolve();
           return;
         }
         this.handEl.classList.add("revealed");
-        window.setTimeout(resolve, 280);
+        if (typeof onImpact === "function") {
+          window.setTimeout(onImpact, 134);
+        }
+        window.setTimeout(resolve, 160);
       });
     }
 
@@ -198,11 +195,12 @@
       return this.playTsumoRevealSingle().then(() => this.playTsumoRevealRest());
     }
 
-    triggerShake() {
+    triggerShake(intensity = 1.0, duration = 0.40) {
       if (!this.boardEl) return;
-      this.boardEl.classList.remove("shake");
+      const cls = (intensity <= 0.65 || duration <= 0.25) ? "micro-shake" : "shake";
+      this.boardEl.classList.remove("shake", "micro-shake");
       void this.boardEl.offsetWidth;
-      this.boardEl.classList.add("shake");
+      this.boardEl.classList.add(cls);
     }
 
     dispose() {
