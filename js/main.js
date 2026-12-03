@@ -27,10 +27,13 @@
   const {
     injectTileSvgDefs,
     createTileElement,
+    createRedSilhouetteSVG,
     createSanLabelElement,
     createIsshokuLabelElement,
     createSideTileIconSVG
   } = NS.TileAssets;
+
+  const HAN_MARK = "\u2666\uFE0E";
 
   const { AudioEngine, AUDIO_FILES } = NS.Audio;
   const { TableRenderer3D, TableRendererLite } = NS;
@@ -142,6 +145,7 @@
     cutinRomaji: document.getElementById("cutinRomaji"),
     roundClearModal: document.getElementById("roundClearModal"),
     roundClearCard: document.querySelector("#roundClearModal .modal-card"),
+    clearHandStrip: document.getElementById("clearHandStrip"),
     clearMeldList: document.getElementById("clearMeldList"),
     clearBonusList: document.getElementById("clearBonusList"),
     clearTotalHan: document.getElementById("clearTotalHan"),
@@ -218,7 +222,7 @@
 
   function renderHUD() {
     dom.hudRound.textContent = `ROUND ${state.round}`;
-    dom.hudScore.textContent = state.totalScore.toLocaleString();
+    dom.hudScore.textContent = `${state.totalScore.toLocaleString()}pt`;
 
     const isFinalPhase = state.round >= SECRET_START_ROUND && state.phase !== "title";
     dom.appShell.classList.toggle("is-title", state.phase === "title");
@@ -714,7 +718,7 @@
       const info = document.createElement("div");
       info.className = "choice-info";
       const suffix = item.kind === "kakan" ? " UPGRADE" : "";
-      const hanDisp = meld.isSecretYakuman ? "YAKUMAN" : `${meld.han} HAN`;
+      const hanDisp = meld.isSecretYakuman ? "YAKUMAN" : `${HAN_MARK}${meld.han}`;
       info.textContent = `${hanDisp}${suffix}`;
 
       btn.appendChild(preview);
@@ -810,12 +814,12 @@
     wrap.className = "result-row-left";
 
     if (bonus.kind === "secret_yakuman") {
-      const tilesWrap = document.createElement("span");
-      tilesWrap.className = "meld-tiles";
+      const strip = document.createElement("span");
+      strip.className = "yaku-silhouette-strip";
       for (const t of bonus.tiles) {
-        tilesWrap.appendChild(createTileElement(t, "tile-xs", "", state.doraType === t));
+        strip.appendChild(createRedSilhouetteSVG(t));
       }
-      wrap.appendChild(tilesWrap);
+      wrap.appendChild(strip);
       const lbl = document.createElement("strong");
       lbl.textContent = "SECRET YAKUMAN";
       wrap.appendChild(lbl);
@@ -823,7 +827,11 @@
     }
 
     const lbl = document.createElement("strong");
-    lbl.textContent = bonus.label || bonus.romaji || "";
+    if (bonus.kind === "dora") {
+      lbl.textContent = `DORA ×${bonus.doraCount || bonus.han}`;
+    } else {
+      lbl.textContent = bonus.label || bonus.romaji || "";
+    }
     wrap.appendChild(lbl);
     return wrap;
   }
@@ -835,8 +843,22 @@
     renderHUD();
 
     dom.roundClearCard.classList.toggle("osechinko-clear", Boolean(win.hasOsechinko));
+    dom.clearHandStrip.innerHTML = "";
     dom.clearMeldList.innerHTML = "";
     dom.clearBonusList.innerHTML = "";
+
+    let totalHandTiles = 0;
+    for (const m of win.allMelds) {
+      totalHandTiles += m.tiles.length;
+    }
+    dom.clearHandStrip.style.setProperty("--hand-tile-count", String(Math.max(1, totalHandTiles)));
+    for (const m of win.allMelds) {
+      for (let i = 0; i < m.tiles.length; i++) {
+        const t = m.tiles[i];
+        const isRin = Boolean(m.rinshanFlags && m.rinshanFlags[i]);
+        dom.clearHandStrip.appendChild(createTileElement(t, "tile-result-hand", "", state.doraType === t, isRin));
+      }
+    }
 
     if (win.hasOsechinko) {
       // Exclusive OSECHINKO display: hide all other melds & yaku rows
@@ -855,14 +877,13 @@
       title.textContent = "OSECHINKO";
       showcase.appendChild(title);
 
-      const tilesWrap = document.createElement("div");
-      tilesWrap.className = "meld-tiles";
+      const strip = document.createElement("div");
+      strip.className = "yaku-silhouette-strip";
       for (let i = 0; i < oseMeld.tiles.length; i++) {
         const t = oseMeld.tiles[i];
-        const isRin = Boolean(oseMeld.rinshanFlags && oseMeld.rinshanFlags[i]);
-        tilesWrap.appendChild(createTileElement(t, "tile-sm", "", state.doraType === t, isRin));
+        strip.appendChild(createRedSilhouetteSVG(t, "yaku-silhouette-svg silhouette-lg"));
       }
-      showcase.appendChild(tilesWrap);
+      showcase.appendChild(strip);
       dom.clearMeldList.appendChild(showcase);
 
       dom.clearTotalHan.textContent = "SECRET YAKUMAN";
@@ -874,15 +895,16 @@
 
         const left = document.createElement("div");
         left.className = "result-row-left";
+        const strip = document.createElement("span");
+        strip.className = "yaku-silhouette-strip";
         for (let i = 0; i < m.tiles.length; i++) {
-          const t = m.tiles[i];
-          const isRin = Boolean(m.rinshanFlags && m.rinshanFlags[i]);
-          left.appendChild(createTileElement(t, "tile-xs", "", state.doraType === t, isRin));
+          strip.appendChild(createRedSilhouetteSVG(m.tiles[i]));
         }
+        left.appendChild(strip);
 
         const right = document.createElement("div");
         right.className = "result-row-right";
-        right.textContent = m.isSecretYakuman ? "YAKUMAN" : `${m.han} HAN`;
+        right.textContent = m.isSecretYakuman ? "YAKUMAN" : `${HAN_MARK}${m.han}`;
 
         row.appendChild(left);
         row.appendChild(right);
@@ -896,7 +918,7 @@
 
         const right = document.createElement("div");
         right.className = "result-row-right";
-        right.textContent = b.hanText || `${b.han} HAN`;
+        right.textContent = b.kind === "secret_yakuman" ? "YAKUMAN" : `${HAN_MARK}${b.han}`;
         row.appendChild(right);
 
         dom.clearBonusList.appendChild(row);
@@ -913,17 +935,17 @@
         left.appendChild(strong);
         const right = document.createElement("div");
         right.className = "result-row-right";
-        right.textContent = `+${overheal.overhealPoints.toLocaleString()}`;
+        right.textContent = `+${overheal.overhealPoints.toLocaleString()}pt`;
         ohRow.appendChild(left);
         ohRow.appendChild(right);
         dom.clearBonusList.appendChild(ohRow);
       }
 
-      dom.clearTotalHan.textContent = win.rankName ? `${win.totalHan} HAN — ${win.rankName}` : `${win.totalHan} HAN`;
+      dom.clearTotalHan.textContent = win.rankName ? `${HAN_MARK}${win.totalHan} — ${win.rankName}` : `${HAN_MARK}${win.totalHan}`;
     }
 
-    dom.clearPoints.textContent = `SCORE +${earnedPoints.toLocaleString()}`;
-    dom.clearTotalScore.textContent = `TOTAL ${state.totalScore.toLocaleString()}`;
+    dom.clearPoints.textContent = `SCORE +${earnedPoints.toLocaleString()}pt`;
+    dom.clearTotalScore.textContent = `TOTAL ${state.totalScore.toLocaleString()}pt`;
 
     dom.clearWallCalc.innerHTML = "";
     const row1 = document.createElement("div");
@@ -935,7 +957,7 @@
     if (overheal && overheal.overflowTiles >= 1) {
       const ohSpan = document.createElement("span");
       ohSpan.className = "wall-overheal-tag";
-      ohSpan.textContent = `OVERHEAL +${overheal.overhealPoints.toLocaleString()}`;
+      ohSpan.textContent = `OVERHEAL +${overheal.overhealPoints.toLocaleString()}pt`;
       row1.appendChild(ohSpan);
     }
 
@@ -976,7 +998,7 @@
     state.isTenpai = false;
     renderHUD();
     SoundFX.gameover();
-    dom.overTotalScore.textContent = state.totalScore.toLocaleString();
+    dom.overTotalScore.textContent = `${state.totalScore.toLocaleString()}pt`;
     dom.overClearedRounds.textContent = String(state.clearedRounds);
     dom.gameOverModal.classList.add("open");
   }
@@ -1064,7 +1086,7 @@
     dom.menuConfirmBox.classList.remove("open");
     dom.menuCard.classList.toggle("title-settings", isTitleMode);
     dom.menuModalTitle.textContent = isTitleMode ? "SETTING" : "MENU";
-    dom.btnMenuClose.textContent = isTitleMode ? "CLOSE" : "RESUME";
+    dom.btnMenuClose.textContent = "CLOSE";
     renderAudioMenuUI();
     dom.menuModal.classList.add("open");
     renderWaitPreview(null);

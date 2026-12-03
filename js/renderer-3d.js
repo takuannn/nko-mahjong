@@ -17,8 +17,8 @@
   const TILE_W = 1.18;
   const TILE_H = 1.60;
   const TILE_D = 0.86;
-  const STAND_TILT_X = -Math.PI * (22 / 180); // ~68 deg above table horizontal (authentic standing Mahjong angle)
-  const CAMERA_ELEV_RAD = (39 * Math.PI) / 180; // 39 deg elevation: shows standing faces cleanly alongside river/melds
+  const STAND_TILT_X = -Math.PI * (7 / 180); // ~83 deg upright above table horizontal
+  const CAMERA_ELEV_RAD = (44 * Math.PI) / 180; // 44 deg elevation: shows upright tile faces cleanly alongside river/melds
 
   const FELT_TEXTURE_SIZE = 512;
 
@@ -105,9 +105,9 @@
       FELT_TEXTURE_SIZE * 0.5,
       FELT_TEXTURE_SIZE * 0.68
     );
-    rad.addColorStop(0, "#15362c");
-    rad.addColorStop(0.55, "#0d231d");
-    rad.addColorStop(1, "#06120e");
+    rad.addColorStop(0, "#1A352C");
+    rad.addColorStop(0.56, "#142A23");
+    rad.addColorStop(1, "#091511");
     ctx.fillStyle = rad;
     ctx.fillRect(0, 0, FELT_TEXTURE_SIZE, FELT_TEXTURE_SIZE);
 
@@ -212,7 +212,7 @@
     _setupScene() {
       const THREE = this.THREE;
       this.scene = new THREE.Scene();
-      this.scene.background = new THREE.Color(0x040b09);
+      this.scene.background = new THREE.Color(0x030807);
 
       const w = this.container.clientWidth || window.innerWidth;
       const h = this.container.clientHeight || window.innerHeight;
@@ -229,18 +229,18 @@
         this.renderer.outputEncoding = THREE.sRGBEncoding;
       }
       this.renderer.toneMapping = THREE.LinearToneMapping;
-      this.renderer.toneMappingExposure = 0.96;
+      this.renderer.toneMappingExposure = 0.90;
 
       this.container.innerHTML = "";
       this.container.appendChild(this.renderer.domElement);
 
-      // Calibrated anti-glare matte lighting so yellow/amber/pale tiles remain vivid without washout
-      const ambient = new THREE.AmbientLight(0xeef4f0, 0.62);
+      // Moody parlor lighting: subdued ambient + soft warm center spotlight + gentle low front fill for upright tile legibility
+      const ambient = new THREE.AmbientLight(0xdbe4df, 0.36);
       this.scene.add(ambient);
 
-      const spot = new THREE.SpotLight(0xf6f8fa, 1.45, 52, Math.PI * 0.44, 0.68, 1.0);
-      spot.position.set(0.0, 15.5, 2.5);
-      spot.target.position.set(0.0, 0.0, 1.0);
+      const spot = new THREE.SpotLight(0xfff4e0, 1.32, 48, Math.PI * 0.36, 0.78, 1.15);
+      spot.position.set(0.0, 15.2, 2.2);
+      spot.target.position.set(0.0, 0.0, 1.2);
       spot.castShadow = true;
       spot.shadow.mapSize.set(1024, 1024);
       spot.shadow.camera.near = 4;
@@ -249,8 +249,8 @@
       this.scene.add(spot);
       this.scene.add(spot.target);
 
-      const frontFill = new THREE.DirectionalLight(0xf8fafc, 0.36);
-      frontFill.position.set(0.4, 7.5, 11.0);
+      const frontFill = new THREE.DirectionalLight(0xf2efe8, 0.34);
+      frontFill.position.set(0.3, 6.2, 12.2);
       this.scene.add(frontFill);
 
       this.tableGroup = new THREE.Group();
@@ -329,7 +329,7 @@
       const targetX = this.isPortrait ? 0.0 : 0.45;
       const targetZ = this.isPortrait ? 0.55 : 0.85;
       const reqHalfW = this.isPortrait ? 6.55 : 8.55;
-      const reqHalfH = this.isPortrait ? 6.75 : 5.85;
+      const reqHalfH = this.isPortrait ? 6.75 : 6.15;
 
       const dirY = Math.sin(CAMERA_ELEV_RAD);
       const dirZ = Math.cos(CAMERA_ELEV_RAD);
@@ -363,11 +363,13 @@
       if (!this.THREE || !this.camera || !viewportH) return;
       const theta = Math.abs(STAND_TILT_X);
       const handTopY = standingBaseY(STAND_TILT_X) + (TILE_H * 0.5) * Math.cos(theta) + 0.36;
-      const handTopZ = 5.05 - (TILE_H * 0.5) * Math.sin(theta);
-      const pt = new this.THREE.Vector3(0, handTopY, handTopZ);
-      pt.project(this.camera);
-      const rawPx = Math.round(((pt.y + 1) * 0.5) * viewportH + 10);
-      const clampedPx = Math.max(Math.round(viewportH * 0.17), Math.min(Math.round(viewportH * 0.44), rawPx));
+      const zBack = 5.05 - (TILE_H * 0.5) * Math.sin(theta);
+      const zFront = 5.05 + (TILE_H * 0.5) * Math.sin(theta);
+      const ptBack = new this.THREE.Vector3(0, handTopY, zBack).project(this.camera);
+      const ptFront = new this.THREE.Vector3(0, handTopY, zFront).project(this.camera);
+      const maxNdcY = Math.max(ptBack.y, ptFront.y);
+      const rawPx = Math.round(((maxNdcY + 1) * 0.5) * viewportH + 18);
+      const clampedPx = Math.max(Math.round(viewportH * 0.17), Math.min(Math.round(viewportH * 0.56), rawPx));
       document.documentElement.style.setProperty("--hand-clear-bottom", `${clampedPx}px`);
     }
 

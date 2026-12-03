@@ -7,12 +7,12 @@
    */
 
   const GLYPH_PATHS = {
-    A: "M 60.0 19.5 L 66.2 29.3 L 66.2 30.5 L 60.3 40.3 L 54.2 30.3 Z M 32.7 42.8 L 88.2 43.0 L 101.0 65.8 L 80.8 101.7 L 39.3 101.3 L 33.8 91.5 L 74.7 91.2 L 89.0 66.2 L 81.7 53.2 L 38.5 53.2 L 32.2 65.0 L 19.8 65.0 Z",
+    A: "M 60.0 12.8 L 69.5 26.8 L 60.0 40.8 L 50.5 26.8 Z M 32.7 42.8 L 88.2 43.0 L 101.0 65.8 L 80.8 101.7 L 39.3 101.3 L 33.8 91.5 L 74.7 91.2 L 89.0 66.2 L 81.7 53.2 L 38.5 53.2 L 32.2 65.0 L 19.8 65.0 Z",
     B: "M 54.2 20.8 L 66.0 20.8 L 66.0 30.7 L 88.8 30.7 L 94.2 40.0 L 94.2 41.0 L 66.0 41.0 L 66.3 50.3 L 100.0 50.3 L 105.5 60.3 L 66.3 60.3 L 66.0 69.5 L 99.8 69.5 L 94.5 79.8 L 66.0 79.8 L 66.0 99.3 L 37.3 99.3 L 20.3 69.5 L 54.2 69.5 L 54.2 60.3 L 24.8 60.7 L 14.7 59.7 L 20.3 50.3 L 54.2 50.3 L 54.2 41.0 L 26.0 41.0 L 31.8 30.7 L 54.2 30.7 Z M 38.3 79.8 L 43.2 89.0 L 54.2 89.0 L 54.2 79.8 Z",
     C: "M 51.3 19.3 L 63.0 19.3 L 63.0 39.7 L 92.8 39.7 L 98.3 49.3 L 98.3 50.2 L 63.0 50.2 L 63.0 60.0 L 104.2 60.0 L 81.2 100.8 L 33.5 100.8 L 27.7 91.0 L 75.2 90.5 L 86.5 71.2 L 51.3 70.5 L 51.3 50.2 L 16.0 50.2 L 21.8 39.7 L 51.3 39.7 Z",
     D: "M 64.2 18.2 L 76.3 18.5 L 55.3 55.2 L 82.8 55.5 L 62.3 91.5 L 78.3 91.5 L 91.7 68.2 L 97.7 79.2 L 84.7 102.0 L 44.3 102.0 L 65.3 65.8 L 49.3 65.0 L 28.3 100.8 L 22.5 90.0 Z",
     E: "M 39.3 24.2 L 81.2 24.2 L 101.0 58.8 L 89.0 59.2 L 75.3 34.5 L 33.5 34.5 Z M 19.2 60.8 L 31.5 60.8 L 45.3 85.7 L 87.2 85.8 L 81.3 96.0 L 39.3 96.0 Z",
-    F: "M 82.8 20.7 L 88.5 30.2 L 88.2 32.3 L 83.3 40.3 L 94.5 40.3 L 99.7 49.3 L 99.8 50.7 L 66.0 50.7 L 66.0 59.8 L 105.5 59.8 L 83.7 98.7 L 82.8 99.5 L 76.8 89.0 L 87.8 70.2 L 66.0 70.2 L 66.0 99.3 L 37.3 99.3 L 14.7 60.2 L 54.2 59.8 L 54.2 50.7 L 20.3 50.7 L 26.0 40.3 L 54.2 40.3 L 54.2 20.8 L 66.0 20.8 L 66.0 40.3 L 82.2 40.3 L 76.8 30.3 Z M 32.7 70.2 L 43.2 89.0 L 54.2 89.0 L 54.2 70.2 Z",
+    F: "M 86.5 11.8 L 96.5 25.0 L 86.5 38.2 L 76.5 25.0 Z M 94.5 40.3 L 99.7 49.3 L 99.8 50.7 L 66.0 50.7 L 66.0 59.8 L 105.5 59.8 L 83.7 98.7 L 82.8 99.5 L 76.8 89.0 L 87.8 70.2 L 66.0 70.2 L 66.0 99.3 L 37.3 99.3 L 14.7 60.2 L 54.2 59.8 L 54.2 50.7 L 20.3 50.7 L 26.0 40.3 L 54.2 40.3 L 54.2 20.8 L 66.0 20.8 L 66.0 40.3 Z M 32.7 70.2 L 43.2 89.0 L 54.2 89.0 L 54.2 70.2 Z",
     G: "M 54.2 25.2 L 65.8 25.2 L 54.8 45.0 L 77.5 45.0 L 83.2 34.8 L 94.7 34.8 L 89.5 45.0 L 100.7 45.0 L 106.2 54.3 L 103.7 54.8 L 83.5 55.0 L 72.0 75.2 L 65.8 65.8 L 71.3 55.2 L 48.8 55.2 L 37.7 73.8 L 37.8 76.5 L 42.7 84.7 L 88.8 84.7 L 83.7 95.0 L 37.0 95.0 L 25.5 75.7 L 36.8 55.2 L 14.0 55.2 L 19.7 45.0 L 42.8 45.0 Z"
   };
 
@@ -30,10 +30,10 @@
   // Real Japanese Mahjong tile look: calm matte ivory front + traditional orange back; Dora = muted vermilion-terracotta base; Rinshan = matte dusty cyan
   const TILE_BODY_PALETTE = {
     normal: {
-      faceTop: "#EAE5DA",
-      faceBottom: "#E0D9CA",
-      side: "#DAD2C2",
-      back: "#D87B22",
+      faceTop: "#E8E2D6",
+      faceBottom: "#DBD3C3",
+      side: "#D3CBB9",
+      back: "#C96E1E",
       rinshanBack: "#6FA8BA"
     },
     dora: {
@@ -170,7 +170,24 @@
   }
 
   /**
-   * Side-profile Mahjong tile mini SVG icon (ivory body + warm orange back edge).
+   * Monochrome crimson-red glyph silhouette SVG (no tile border/background) for result yaku rows.
+   */
+  function createRedSilhouetteSVG(type, className = "yaku-silhouette-svg") {
+    const svgNS = "http://www.w3.org/2000/svg";
+    const svg = document.createElementNS(svgNS, "svg");
+    svg.setAttribute("class", className);
+    svg.setAttribute("viewBox", "0 0 120 120");
+    svg.setAttribute("aria-hidden", "true");
+    const path = document.createElementNS(svgNS, "path");
+    path.setAttribute("fill-rule", "evenodd");
+    path.setAttribute("d", GLYPH_PATHS[type] || "");
+    path.setAttribute("fill", "currentColor");
+    svg.appendChild(path);
+    return svg;
+  }
+
+  /**
+   * Side-profile Mahjong tile mini SVG icon (warm orange back on top + ivory body below, matching 3D wall).
    */
   function createSideTileIconSVG(className = "side-tile-icon") {
     const svgNS = "http://www.w3.org/2000/svg";
@@ -179,34 +196,34 @@
     svg.setAttribute("viewBox", "0 0 28 20");
     svg.setAttribute("aria-hidden", "true");
 
-    const back = document.createElementNS(svgNS, "rect");
-    back.setAttribute("x", "2");
-    back.setAttribute("y", "11");
-    back.setAttribute("width", "24");
-    back.setAttribute("height", "7");
-    back.setAttribute("rx", "2.5");
-    back.setAttribute("fill", "#D87B22");
-
     const body = document.createElementNS(svgNS, "rect");
     body.setAttribute("x", "2");
-    body.setAttribute("y", "2");
+    body.setAttribute("y", "7");
     body.setAttribute("width", "24");
     body.setAttribute("height", "11");
     body.setAttribute("rx", "2.5");
-    body.setAttribute("fill", "#EAE5DA");
-    body.setAttribute("stroke", "#C8C0B0");
+    body.setAttribute("fill", "#E8E2D6");
+    body.setAttribute("stroke", "#BEB5A3");
     body.setAttribute("stroke-width", "1");
+
+    const back = document.createElementNS(svgNS, "rect");
+    back.setAttribute("x", "2");
+    back.setAttribute("y", "2");
+    back.setAttribute("width", "24");
+    back.setAttribute("height", "7");
+    back.setAttribute("rx", "2.5");
+    back.setAttribute("fill", "#C96E1E");
 
     const shine = document.createElementNS(svgNS, "line");
     shine.setAttribute("x1", "5");
-    shine.setAttribute("y1", "4.5");
+    shine.setAttribute("y1", "4.2");
     shine.setAttribute("x2", "23");
-    shine.setAttribute("y2", "4.5");
-    shine.setAttribute("stroke", "rgba(255,255,255,0.65)");
+    shine.setAttribute("y2", "4.2");
+    shine.setAttribute("stroke", "rgba(255,255,255,0.42)");
     shine.setAttribute("stroke-width", "1.2");
     shine.setAttribute("stroke-linecap", "round");
 
-    svg.append(back, body, shine);
+    svg.append(body, back, shine);
     return svg;
   }
 
@@ -388,6 +405,7 @@
     injectTileSvgDefs,
     createTileGlyphSVG,
     createTileElement,
+    createRedSilhouetteSVG,
     createSanLabelElement,
     createIsshokuLabelElement,
     createSideTileIconSVG,
