@@ -6,9 +6,10 @@
   <title>麻雀ライク・ソロゲーム</title>
   <style>
     :root {
-      --hud-bg: rgba(7, 15, 13, 0.50);
-      --hud-border: rgba(255, 255, 255, 0.13);
+      --hud-bg: rgba(7, 15, 13, 0.54);
+      --hud-border: rgba(255, 255, 255, 0.14);
       --gold: #d4af57;
+      --gold-bright: #f2cf72;
       --text-main: #eef2f0;
       --text-muted: #98a8a1;
       --danger: #dc453d;
@@ -30,6 +31,7 @@
       width: 100%;
       height: 100%;
       overflow: hidden;
+      overscroll-behavior: none;
       font-family: var(--font-jp);
       color: var(--text-main);
       background: #040b09;
@@ -42,6 +44,12 @@
       height: 100vh;
       height: 100dvh;
       overflow: hidden;
+      --hand-clear-bottom: clamp(205px, 32vh, 285px);
+    }
+
+    .app-shell.is-title .hud-corner {
+      opacity: 0;
+      pointer-events: none;
     }
 
     .stage-viewport {
@@ -50,7 +58,7 @@
       width: 100%;
       height: 100%;
       z-index: 1;
-      touch-action: manipulation;
+      touch-action: none;
     }
 
     .table-vignette {
@@ -64,15 +72,120 @@
         rgba(3, 8, 7, 0.45) 82%,
         rgba(1, 4, 3, 0.78) 100%
       );
+      transition: background 0.6s ease;
     }
 
-    /* Four-Corner Transparent / Hairline HUD (Enlarged for high legibility) */
+    /* Final Phase (Round 20+) Deep Violet & Antique Gold Outer Aura */
+    .final-phase-aura {
+      position: absolute;
+      inset: 0;
+      z-index: 6;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.8s ease;
+      background:
+        radial-gradient(ellipse at 50% 48%, transparent 48%, rgba(62, 24, 88, 0.34) 84%, rgba(28, 10, 42, 0.62) 100%),
+        inset 0 0 70px rgba(196, 154, 62, 0.16);
+    }
+
+    .app-shell.final-phase .final-phase-aura {
+      opacity: 1;
+    }
+
+    .app-shell.final-phase .hud-round-val {
+      color: var(--gold-bright);
+      text-shadow: 0 0 10px rgba(242, 207, 114, 0.45);
+    }
+
+    /* Low-Wall Pinch Crimson Pulse Overlay */
+    .pinch-overlay {
+      position: absolute;
+      inset: 0;
+      z-index: 7;
+      pointer-events: none;
+      opacity: 0;
+      background: radial-gradient(
+        ellipse at 50% 50%,
+        transparent 44%,
+        rgba(135, 12, 18, 0.42) 82%,
+        rgba(85, 0, 8, 0.78) 100%
+      );
+      transition: opacity 0.3s ease;
+    }
+
+    .pinch-overlay.pinch-low {
+      opacity: 1;
+      animation: pinch-pulse 1.8s ease-in-out infinite;
+    }
+
+    .pinch-overlay.pinch-last {
+      opacity: 1;
+      animation: pinch-pulse 0.76s ease-in-out infinite;
+    }
+
+    @keyframes pinch-pulse {
+      0%, 100% { opacity: 0.35; }
+      50% { opacity: 0.95; }
+    }
+
+    /* Final Phase Entry Banner */
+    .final-phase-banner {
+      position: fixed;
+      inset: 0;
+      z-index: 185;
+      pointer-events: none;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      background: rgba(6, 4, 12, 0.45);
+    }
+
+    .final-phase-banner.active {
+      display: flex;
+      animation: final-banner-fade 1.9s ease forwards;
+    }
+
+    @keyframes final-banner-fade {
+      0% { opacity: 0; }
+      15% { opacity: 1; }
+      78% { opacity: 1; }
+      100% { opacity: 0; }
+    }
+
+    .final-phase-band {
+      width: 100vw;
+      padding: 20px 24px;
+      text-align: center;
+      background: linear-gradient(90deg, rgba(16, 10, 26, 0.25) 0%, rgba(36, 18, 52, 0.92) 50%, rgba(16, 10, 26, 0.25) 100%);
+      border-top: 1px solid rgba(212, 175, 87, 0.7);
+      border-bottom: 1px solid rgba(212, 175, 87, 0.7);
+      box-shadow: 0 0 36px rgba(80, 32, 110, 0.65);
+    }
+
+    .final-phase-title {
+      font-family: var(--font-serif);
+      font-size: clamp(1.5rem, 4.5vw, 2.5rem);
+      font-weight: 800;
+      letter-spacing: 0.2em;
+      color: var(--gold-bright);
+      text-shadow: 0 2px 14px rgba(0, 0, 0, 0.9);
+    }
+
+    .final-phase-sub {
+      margin-top: 4px;
+      font-size: 0.92rem;
+      letter-spacing: 0.12em;
+      color: #dfd3ea;
+    }
+
+    /* Four-Corner Transparent HUD */
     .hud-corner {
       position: fixed;
       z-index: 30;
       display: flex;
       gap: 10px;
       pointer-events: none;
+      transition: opacity 0.3s ease;
     }
 
     .hud-corner.top-left {
@@ -188,11 +301,11 @@
     }
 
     .wall-box.critical {
-      border-color: rgba(220, 69, 61, 0.65);
+      border-color: rgba(220, 69, 61, 0.75);
     }
 
     .wall-box.critical .hud-value {
-      color: #f4746c;
+      color: #ff6b63;
     }
 
     .wall-box.critical .wall-meter-fill {
@@ -231,11 +344,28 @@
       transform: translateY(0);
     }
 
-    .hud-btn-row {
+    /* Auto Mode HUD Badge + Speed Toggle */
+    .auto-controls {
       pointer-events: auto;
-      display: flex;
+      display: none;
       align-items: center;
       gap: 8px;
+      padding: 7px 12px;
+      border-radius: 8px;
+      background: rgba(12, 24, 28, 0.78);
+      border: 1px solid rgba(110, 195, 160, 0.42);
+      backdrop-filter: blur(6px);
+    }
+
+    .auto-controls.active {
+      display: inline-flex;
+    }
+
+    .auto-badge {
+      font-size: 0.84rem;
+      font-weight: 900;
+      letter-spacing: 0.12em;
+      color: #7cd4ae;
     }
 
     .btn-hud {
@@ -244,15 +374,17 @@
       background: var(--hud-bg);
       color: var(--text-main);
       font-family: inherit;
-      font-size: 0.92rem;
+      font-size: 0.94rem;
       font-weight: 700;
-      letter-spacing: 0.04em;
-      padding: 9px 15px;
+      letter-spacing: 0.05em;
+      padding: 10px 16px;
       border-radius: 8px;
       cursor: pointer;
       backdrop-filter: blur(6px);
       -webkit-backdrop-filter: blur(6px);
       transition: background 0.14s ease, border-color 0.14s ease;
+      writing-mode: horizontal-tb;
+      white-space: nowrap;
     }
 
     .btn-hud:hover:not(:disabled) {
@@ -265,68 +397,73 @@
       cursor: default;
     }
 
-    .audio-hud {
-      gap: 10px;
-      padding: 8px 14px;
+    .btn-menu-trigger {
+      pointer-events: auto;
+      font-size: 0.96rem;
+      padding: 10px 18px;
     }
 
-    .bgm-slider {
-      width: 96px;
-      height: 4px;
-      accent-color: var(--gold);
-      cursor: pointer;
-    }
-
-    /* Subtle Center-Top Status Notice */
-    .top-center-notice {
+    /* Wait Tile Preview Strip Directly Above Standing Hand */
+    .wait-preview {
       position: fixed;
-      top: 16px;
       left: 50%;
+      bottom: var(--hand-clear-bottom, 220px);
       transform: translateX(-50%);
-      z-index: 32;
-      pointer-events: none;
+      z-index: 43;
       display: none;
-      padding: 8px 18px;
-      border-radius: 999px;
-      background: rgba(10, 14, 13, 0.78);
-      border: 1px solid rgba(255, 255, 255, 0.14);
-      color: #d7deda;
-      font-size: 0.92rem;
-      font-weight: 700;
-      letter-spacing: 0.06em;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 14px;
+      border-radius: 9px;
+      background: rgba(7, 13, 11, 0.84);
+      border: 1px solid rgba(212, 175, 87, 0.38);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.65);
+      backdrop-filter: blur(6px);
+      -webkit-backdrop-filter: blur(6px);
+      pointer-events: none;
       white-space: nowrap;
-      backdrop-filter: blur(5px);
     }
 
-    .top-center-notice.active {
-      display: block;
+    .wait-preview.open {
+      display: inline-flex;
+      animation: popup-rise 0.14s ease-out;
     }
 
-    .top-center-notice.warn {
-      border-color: rgba(217, 140, 43, 0.55);
-      color: #f0c274;
+    .wait-label {
+      font-size: 0.84rem;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      color: var(--gold-bright);
     }
 
-    /* Action Popup Floating Above Hand (Hidden Unless Executable) */
+    .wait-tiles {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    /* Action Popup Positioned Cleanly Above Standing Hand & Wait Preview */
     .action-popup {
       position: fixed;
       left: 50%;
-      bottom: clamp(132px, 21vh, 195px);
+      bottom: calc(var(--hand-clear-bottom, 220px) + 54px);
       transform: translateX(-50%);
       z-index: 45;
       display: none;
       align-items: center;
-      gap: 12px;
-      padding: 10px 16px;
+      padding: 10px 14px;
       border-radius: 11px;
-      background: rgba(7, 13, 11, 0.84);
-      border: 1px solid rgba(212, 175, 87, 0.4);
-      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.68);
+      background: rgba(7, 13, 11, 0.88);
+      border: 1px solid rgba(212, 175, 87, 0.44);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.7);
       backdrop-filter: blur(7px);
     }
 
     .action-popup.open {
-      display: flex;
+      display: grid;
+      grid-auto-flow: column;
+      grid-auto-columns: minmax(96px, 1fr);
+      gap: 10px;
       animation: popup-rise 0.16s ease-out;
     }
 
@@ -335,18 +472,29 @@
       to { opacity: 1; transform: translate(-50%, 0); }
     }
 
-    .popup-btn {
+    .popup-btn,
+    .popup-skip {
       appearance: none;
-      border: 1px solid rgba(255, 255, 255, 0.28);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      writing-mode: horizontal-tb;
+      white-space: nowrap;
+      height: 48px;
+      min-width: 96px;
+      padding: 0 18px;
       font-family: inherit;
-      font-size: 1.12rem;
-      font-weight: 900;
-      letter-spacing: 0.12em;
-      padding: 11px 26px;
       border-radius: 8px;
       cursor: pointer;
-      color: #fff;
       transition: transform 0.12s ease, filter 0.12s ease;
+    }
+
+    .popup-btn {
+      border: 1px solid rgba(255, 255, 255, 0.28);
+      font-size: 1.08rem;
+      font-weight: 900;
+      letter-spacing: 0.1em;
+      color: #fff;
     }
 
     .popup-btn:hover {
@@ -365,39 +513,35 @@
     }
 
     .popup-skip {
-      appearance: none;
-      background: transparent;
-      border: 1px solid rgba(255, 255, 255, 0.18);
-      color: var(--text-muted);
-      font-family: inherit;
-      font-size: 0.86rem;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      color: #cfd8d3;
+      font-size: 0.92rem;
       font-weight: 700;
-      padding: 8px 14px;
-      border-radius: 7px;
-      cursor: pointer;
+      letter-spacing: 0.04em;
     }
 
     .popup-skip:hover {
       color: var(--text-main);
-      border-color: rgba(255, 255, 255, 0.35);
+      border-color: rgba(255, 255, 255, 0.42);
     }
 
-    /* Kan / Kakan Choice Picker */
+    /* Kan / Kakan Choice Picker (Also Placed Above Hand) */
     .choice-banner {
       position: fixed;
       left: 50%;
-      bottom: clamp(136px, 22vh, 200px);
+      bottom: calc(var(--hand-clear-bottom, 220px) + 54px);
       transform: translateX(-50%);
       z-index: 48;
       display: none;
       flex-direction: column;
       gap: 10px;
       width: min(580px, calc(100vw - 24px));
-      background: rgba(8, 16, 14, 0.92);
-      border: 1px solid rgba(212, 175, 87, 0.5);
+      background: rgba(8, 16, 14, 0.94);
+      border: 1px solid rgba(212, 175, 87, 0.52);
       border-radius: 10px;
       padding: 14px 16px;
-      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.75);
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.78);
       backdrop-filter: blur(8px);
     }
 
@@ -455,8 +599,8 @@
       align-items: center;
       justify-content: center;
       border-radius: 6px;
-      background: linear-gradient(178deg, #F0ECE3 0%, #E6E0D3 100%);
-      border: 1px solid #CFC7B8;
+      background: linear-gradient(178deg, #EAE5DA 0%, #E0D9CA 100%);
+      border: 1px solid #C8C0B0;
       box-shadow:
         0 3px 0 #D87B22,
         0 5px 9px rgba(0, 0, 0, 0.45);
@@ -477,7 +621,7 @@
       pointer-events: none;
       user-select: none;
       color: var(--tile-color, #4A4A4A);
-      filter: drop-shadow(0 1px 0 rgba(255, 255, 255, 0.45)) drop-shadow(0 -0.6px 0.4px rgba(18, 12, 10, 0.25));
+      filter: drop-shadow(0 1px 0 rgba(255, 255, 255, 0.45)) drop-shadow(0 -0.7px 0.5px rgba(18, 12, 10, 0.35));
     }
 
     .tile-A { --tile-color: #7A5C4D; }
@@ -485,7 +629,7 @@
     .tile-C { --tile-color: #4A6680; }
     .tile-D { --tile-color: #735D78; }
     .tile-E { --tile-color: #55755F; }
-    .tile-F { --tile-color: #B38E30; }
+    .tile-F { --tile-color: #9A6B16; }
 
     .tile-G {
       --tile-color: #5E4010;
@@ -537,6 +681,19 @@
         0 5px 9px rgba(0, 0, 0, 0.45);
     }
 
+    /* Rinshan Tile Back Color: Dusty Cyan / Ice Blue */
+    .tile.rinshan-tile {
+      box-shadow:
+        0 3px 0 #6FA8BA,
+        0 5px 9px rgba(0, 0, 0, 0.45);
+    }
+
+    .tile.dora-tile.rinshan-tile {
+      box-shadow:
+        0 3px 0 #5B93A8,
+        0 5px 9px rgba(0, 0, 0, 0.45);
+    }
+
     .tile-sm {
       width: 42px;
       height: 54px;
@@ -557,6 +714,14 @@
 
     .tile-xs.dora-tile {
       box-shadow: 0 2px 0 #B34B24, 0 2px 4px rgba(0, 0, 0, 0.36);
+    }
+
+    .tile-xs.rinshan-tile {
+      box-shadow: 0 2px 0 #6FA8BA, 0 2px 4px rgba(0, 0, 0, 0.36);
+    }
+
+    .tile-xs.dora-tile.rinshan-tile {
+      box-shadow: 0 2px 0 #5B93A8, 0 2px 4px rgba(0, 0, 0, 0.36);
     }
 
     .tile-xs.tile-G {
@@ -593,14 +758,66 @@
       color: var(--text-main);
     }
 
-    .ref-san-grid {
+    /* Seamless Transparent Title Overlay Over Empty 3D Table (3 Minimal White Lines) */
+    .title-screen {
+      position: fixed;
+      inset: 0;
+      z-index: 120;
       display: flex;
-      flex-wrap: wrap;
-      gap: 8px 12px;
+      flex-direction: column;
       align-items: center;
+      justify-content: center;
+      padding: 24px;
+      background: transparent;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.4s ease;
     }
 
-    /* 2D Center Popup NKO DICE Overlay (Serious Dark Matte Theme) */
+    .title-screen.open {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .title-menu {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 24px;
+    }
+
+    .title-menu-btn {
+      appearance: none;
+      background: none;
+      border: none;
+      padding: 8px 28px;
+      font-family: var(--font-serif);
+      font-size: clamp(1.35rem, 3.6vw, 1.9rem);
+      font-weight: 700;
+      letter-spacing: 0.28em;
+      text-indent: 0.28em;
+      color: rgba(255, 255, 255, 0.92);
+      text-shadow:
+        0 2px 14px rgba(0, 0, 0, 0.92),
+        0 0 24px rgba(0, 0, 0, 0.65);
+      cursor: pointer;
+      transition: color 0.18s ease, transform 0.18s ease, text-shadow 0.18s ease;
+    }
+
+    .title-menu-btn:hover {
+      color: #ffffff;
+      transform: translateY(-2px) scale(1.04);
+      text-shadow:
+        0 2px 16px rgba(0, 0, 0, 0.95),
+        0 0 22px rgba(242, 207, 114, 0.55);
+    }
+
+    .title-menu-btn:active {
+      transform: scale(0.98);
+    }
+
+    /* 2D Center Popup NKO DICE Overlay */
     .dice-overlay {
       position: fixed;
       inset: 0;
@@ -673,10 +890,10 @@
 
     .dice-face {
       position: absolute;
-      inset: 0;
-      border-radius: 20px;
-      background: linear-gradient(168deg, #F0ECE3 0%, #E6E0D3 100%);
-      border: 3px solid #CFC7B8;
+      inset: -1px;
+      border-radius: 8px;
+      background: linear-gradient(168deg, #EAE5DA 0%, #DCD4C4 100%);
+      border: 2px solid #C6BEAE;
       box-shadow:
         inset 0 0 14px rgba(90, 75, 60, 0.16),
         0 6px 18px rgba(0, 0, 0, 0.42);
@@ -686,11 +903,20 @@
       backface-visibility: hidden;
     }
 
+    .dice-core-face {
+      position: absolute;
+      inset: 1px;
+      border-radius: 4px;
+      background: #CBC2B0;
+      backface-visibility: visible;
+      pointer-events: none;
+    }
+
     .dice-face::after {
       content: "";
       position: absolute;
       inset: 8px;
-      border-radius: 13px;
+      border-radius: 10px;
       border: 1.5px solid rgba(70, 56, 46, 0.16);
       pointer-events: none;
     }
@@ -700,7 +926,7 @@
       height: 88px;
       pointer-events: none;
       color: var(--tile-color, #4A4A4A);
-      filter: drop-shadow(0 1px 0 rgba(255, 255, 255, 0.5)) drop-shadow(0 -0.8px 0.6px rgba(18, 12, 10, 0.28));
+      filter: drop-shadow(0 1px 0 rgba(255, 255, 255, 0.5)) drop-shadow(0 -0.8px 0.6px rgba(18, 12, 10, 0.34));
     }
 
     .dice-face-A { transform: rotateY(0deg) translateZ(66px); }
@@ -710,13 +936,20 @@
     .dice-face-E { transform: rotateX(90deg) translateZ(66px); }
     .dice-face-F { transform: rotateX(-90deg) translateZ(66px); }
 
+    .dice-core-A { transform: rotateY(0deg) translateZ(63px); }
+    .dice-core-B { transform: rotateY(90deg) translateZ(63px); }
+    .dice-core-C { transform: rotateY(180deg) translateZ(63px); }
+    .dice-core-D { transform: rotateY(-90deg) translateZ(63px); }
+    .dice-core-E { transform: rotateX(90deg) translateZ(63px); }
+    .dice-core-F { transform: rotateX(-90deg) translateZ(63px); }
+
     .dice-skip-hint {
       font-size: 0.84rem;
       color: rgba(255, 255, 255, 0.56);
       letter-spacing: 0.08em;
     }
 
-    /* Cut-in Overlay (High Impact English Cut-in Only) */
+    /* Cut-in Overlay (Only place with high-impact English yaku callouts) */
     .cutin-overlay {
       position: fixed;
       inset: 0;
@@ -807,16 +1040,6 @@
       100% { transform: scale(1.22); opacity: 0; }
     }
 
-    .cutin-overlay.tenho .cutin-band {
-      border-top-color: #f5c542;
-      border-bottom-color: #f5c542;
-    }
-
-    .cutin-overlay.tenho .cutin-romaji {
-      color: #fde047;
-      text-shadow: 0 0 12px #ffffff, 0 0 26px #f59e0b, 0 8px 18px rgba(0, 0, 0, 0.95);
-    }
-
     .cutin-overlay.secret .cutin-band {
       border-top-color: #22d3ee;
       border-bottom-color: #f5c542;
@@ -854,6 +1077,14 @@
       display: flex;
     }
 
+    .modal-backdrop.menu-layer {
+      z-index: 165;
+    }
+
+    .modal-backdrop.yaku-layer {
+      z-index: 175;
+    }
+
     .modal-card {
       width: min(680px, 100%);
       max-height: 90vh;
@@ -866,6 +1097,54 @@
       display: flex;
       flex-direction: column;
       gap: 14px;
+    }
+
+    .modal-card.menu-card {
+      width: min(440px, 100%);
+      gap: 12px;
+    }
+
+    .modal-card.menu-card.title-settings .menu-game-only {
+      display: none;
+    }
+
+    .modal-card.osechinko-clear {
+      border-color: rgba(242, 207, 114, 0.72);
+      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.88), 0 0 36px rgba(212, 175, 87, 0.25);
+    }
+
+    .osechinko-showcase {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+      padding: 18px 14px;
+      border-radius: 10px;
+      background: radial-gradient(circle at center, rgba(212, 175, 87, 0.16) 0%, rgba(12, 22, 18, 0.75) 100%);
+      border: 1px solid rgba(242, 207, 114, 0.52);
+      text-align: center;
+    }
+
+    .osechinko-kicker {
+      font-size: 0.8rem;
+      font-weight: 800;
+      letter-spacing: 0.22em;
+      color: #67e8f9;
+    }
+
+    .osechinko-title {
+      font-family: var(--font-display);
+      font-size: clamp(1.7rem, 4.5vw, 2.3rem);
+      font-style: italic;
+      letter-spacing: 0.12em;
+      color: var(--gold-bright);
+      text-shadow: 0 2px 14px rgba(0, 0, 0, 0.85);
+    }
+
+    .gameover-actions {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+      gap: 10px;
     }
 
     .modal-title {
@@ -881,6 +1160,81 @@
 
     .modal-title.gameover-title {
       color: #e56b64;
+    }
+
+    .menu-section {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      background: rgba(0, 0, 0, 0.28);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 9px;
+      padding: 12px 14px;
+    }
+
+    .menu-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      font-size: 0.94rem;
+      font-weight: 700;
+    }
+
+    .menu-slider {
+      width: 145px;
+      accent-color: var(--gold);
+      cursor: pointer;
+    }
+
+    .menu-btn-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+    }
+
+    .menu-action-btn {
+      appearance: none;
+      width: 100%;
+      padding: 11px 16px;
+      border-radius: 8px;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      background: rgba(255, 255, 255, 0.06);
+      color: var(--text-main);
+      font-family: inherit;
+      font-size: 0.96rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .menu-action-btn:hover {
+      background: rgba(255, 255, 255, 0.12);
+      border-color: rgba(212, 175, 87, 0.45);
+    }
+
+    .menu-action-btn.danger {
+      border-color: rgba(220, 69, 61, 0.42);
+      color: #f49b95;
+    }
+
+    .menu-confirm-box {
+      display: none;
+      flex-direction: column;
+      gap: 10px;
+      padding: 12px 14px;
+      border-radius: 8px;
+      background: rgba(65, 16, 16, 0.56);
+      border: 1px solid rgba(220, 69, 61, 0.65);
+    }
+
+    .menu-confirm-box.open {
+      display: flex;
+    }
+
+    .menu-confirm-actions {
+      display: flex;
+      gap: 8px;
+      justify-content: flex-end;
     }
 
     .result-melds {
@@ -972,42 +1326,6 @@
       background: linear-gradient(180deg, #a8332c 0%, #781c17 100%);
     }
 
-    /* Yaku Reference Tables */
-    .ref-section h3 {
-      margin: 6px 0;
-      font-size: 0.96rem;
-      color: var(--gold);
-      border-left: 3px solid var(--gold);
-      padding-left: 8px;
-    }
-
-    .ref-table {
-      width: 100%;
-      border-collapse: collapse;
-      font-size: 0.86rem;
-      margin-bottom: 6px;
-    }
-
-    .ref-table th, .ref-table td {
-      border-bottom: 1px solid rgba(255, 255, 255, 0.09);
-      padding: 6px 8px;
-      text-align: left;
-      vertical-align: middle;
-    }
-
-    .ref-table th {
-      color: var(--text-muted);
-      font-weight: 700;
-      font-size: 0.78rem;
-    }
-
-    .ref-note {
-      font-size: 0.8rem;
-      color: var(--text-muted);
-      line-height: 1.55;
-      margin: 4px 0 0;
-    }
-
     /* Lightweight Pseudo-3D Fallback Stage Styles */
     .lite-stage {
       position: relative;
@@ -1019,20 +1337,43 @@
       flex-direction: column;
       align-items: center;
       justify-content: flex-end;
-      padding-bottom: 14px;
+      padding-bottom: 18px;
     }
 
     .lite-table-plane {
       position: relative;
       width: min(860px, 94vw);
-      height: 58vh;
+      height: 55vh;
       transform: rotateX(26deg);
       transform-style: preserve-3d;
       display: grid;
       grid-template-columns: 1fr auto;
-      gap: 12px;
+      grid-template-rows: auto 1fr;
+      gap: 10px 12px;
       padding: 18px;
       align-items: end;
+    }
+
+    .lite-wall-row {
+      grid-column: 1 / -1;
+      display: flex;
+      justify-content: center;
+      align-items: flex-end;
+      gap: 3px;
+      min-height: 22px;
+    }
+
+    .lite-wall-stack {
+      width: 16px;
+      height: 20px;
+      border-radius: 3px;
+      background: #D87B22;
+      border: 1px solid #C6A888;
+      box-shadow: 0 2px 0 #DAD2C2;
+    }
+
+    .lite-wall-stack.double {
+      box-shadow: 0 -4px 0 #D87B22, 0 -4px 0 1px #C6A888, 0 3px 0 #DAD2C2;
     }
 
     .lite-mid-row {
@@ -1067,12 +1408,20 @@
       justify-content: center;
       padding: 6px 12px;
       z-index: 12;
+      perspective: 600px;
     }
 
     .lite-hand-row {
       display: flex;
       align-items: flex-end;
       gap: 6px;
+      transform-origin: bottom center;
+      transition: transform 0.3s cubic-bezier(0.25, 0.85, 0.45, 1);
+    }
+
+    .hand-tile.single-revealed,
+    .lite-hand-row.revealed {
+      transform: rotateX(68deg);
     }
 
     .hand-tile {
@@ -1135,19 +1484,37 @@
         bottom: calc(8px + env(safe-area-inset-bottom, 0px));
         right: calc(8px + env(safe-area-inset-right, 0px));
       }
-      .hud-card { padding: 6px 8px; gap: 7px; border-radius: 8px; }
+      .hud-card { padding: 6px 9px; gap: 7px; border-radius: 8px; }
       .hud-divider { height: 24px; }
       .hud-label { font-size: 0.64rem; }
-      .hud-value { font-size: 0.94rem; }
-      .wall-box { min-width: 88px; gap: 4px; }
+      .hud-value { font-size: 0.96rem; }
+      .wall-box { min-width: 90px; gap: 4px; }
       .dora-slot { min-width: 28px; min-height: 36px; }
       .tile-sm { width: 28px; height: 36px; }
       .tile-sm .tile-glyph-svg { width: 22px; height: 22px; }
-      .btn-hud { font-size: 0.80rem; padding: 6px 10px; }
+      .btn-hud { font-size: 0.84rem; padding: 8px 12px; }
       .tenpai-indicator { font-size: 1.05rem; padding: 6px 14px; }
-      .bgm-slider { width: 58px; }
-      .action-popup { bottom: clamp(104px, 18vh, 165px); padding: 8px 12px; gap: 8px; }
-      .popup-btn { font-size: 0.98rem; padding: 9px 18px; }
+      .wait-preview {
+        bottom: var(--hand-clear-bottom, 165px);
+        padding: 5px 10px;
+      }
+      .action-popup {
+        bottom: calc(var(--hand-clear-bottom, 165px) + 46px);
+        padding: 8px 10px;
+      }
+      .action-popup.open {
+        grid-auto-columns: minmax(84px, 1fr);
+        gap: 8px;
+      }
+      .popup-btn, .popup-skip {
+        min-width: 84px;
+        height: 44px;
+        padding: 0 12px;
+        font-size: 0.96rem;
+      }
+      .choice-banner {
+        bottom: calc(var(--hand-clear-bottom, 165px) + 46px);
+      }
       .lite-river { grid-template-columns: repeat(6, 28px); }
       .lite-hand-row { gap: 3px; }
       .dice-scene { width: 108px; height: 108px; }
@@ -1158,6 +1525,12 @@
       .dice-face-D { transform: rotateY(-90deg) translateZ(54px); }
       .dice-face-E { transform: rotateX(90deg) translateZ(54px); }
       .dice-face-F { transform: rotateX(-90deg) translateZ(54px); }
+      .dice-core-A { transform: rotateY(0deg) translateZ(51px); }
+      .dice-core-B { transform: rotateY(90deg) translateZ(51px); }
+      .dice-core-C { transform: rotateY(180deg) translateZ(51px); }
+      .dice-core-D { transform: rotateY(-90deg) translateZ(51px); }
+      .dice-core-E { transform: rotateX(90deg) translateZ(51px); }
+      .dice-core-F { transform: rotateX(-90deg) translateZ(51px); }
     }
 
     @media (max-height: 500px) {
@@ -1170,22 +1543,26 @@
       .dora-slot { min-width: 28px; min-height: 36px; }
       .tile-sm { width: 28px; height: 36px; }
       .tile-sm .tile-glyph-svg { width: 22px; height: 22px; }
-      .action-popup { bottom: 92px; padding: 6px 10px; }
-      .popup-btn { font-size: 0.94rem; padding: 7px 16px; }
+      .wait-preview { bottom: var(--hand-clear-bottom, 108px); }
+      .action-popup { bottom: calc(var(--hand-clear-bottom, 108px) + 42px); padding: 6px 10px; }
+      .popup-btn, .popup-skip { height: 40px; min-width: 80px; font-size: 0.9rem; }
+      .choice-banner { bottom: calc(var(--hand-clear-bottom, 108px) + 42px); }
     }
   </style>
 </head>
 <body>
-  <div class="app-shell" id="appShell">
+  <div class="app-shell is-title" id="appShell">
     <div class="stage-viewport" id="stageViewport"></div>
     <div class="table-vignette"></div>
+    <div class="final-phase-aura" id="finalPhaseAura"></div>
+    <div class="pinch-overlay" id="pinchOverlay"></div>
 
     <!-- Top-Left Corner HUD -->
     <div class="hud-corner top-left">
       <div class="hud-card">
         <div class="hud-metric">
           <span class="hud-label">局</span>
-          <span class="hud-value gold" id="hudRound">0本場</span>
+          <span class="hud-value gold hud-round-val" id="hudRound">0本場</span>
         </div>
         <div class="hud-divider"></div>
         <div class="hud-metric">
@@ -1201,7 +1578,7 @@
         <div class="wall-box" id="wallCard">
           <div class="wall-top">
             <span class="hud-label">残山</span>
-            <span class="hud-value" id="hudWall">30 / 40</span>
+            <span class="hud-value" id="hudWall">32 / 40</span>
           </div>
           <div class="wall-meter">
             <div class="wall-meter-fill" id="wallMeterFill"></div>
@@ -1215,26 +1592,27 @@
       </div>
     </div>
 
-    <!-- Bottom-Left Corner HUD (Quiet Tenpai + Reference) -->
+    <!-- Bottom-Left Corner HUD (Tenpai + Auto Controls) -->
     <div class="hud-corner bottom-left">
       <div class="tenpai-indicator" id="tenpaiIndicator" aria-live="polite">聴牌</div>
-      <div class="hud-btn-row">
-        <button class="btn-hud" id="btnYakuList" type="button">役一覧</button>
+      <div class="auto-controls" id="autoControls">
+        <span class="auto-badge">AUTO</span>
+        <button class="btn-hud" id="btnAutoSpeed" type="button" style="padding:5px 10px;font-size:0.82rem;">1x</button>
       </div>
     </div>
 
-    <!-- Bottom-Right Corner HUD (Audio & BGM Volume) -->
+    <!-- Bottom-Right Corner HUD (Menu Button) -->
     <div class="hud-corner bottom-right">
-      <div class="hud-card audio-hud">
-        <button class="btn-hud" id="btnSound" type="button" style="border:none;background:transparent;padding:2px 6px;">音ON</button>
-        <input class="bgm-slider" id="bgmVolumeSlider" type="range" min="0" max="100" value="42" aria-label="BGM音量" />
-      </div>
+      <button class="btn-hud btn-menu-trigger" id="btnMenu" type="button">≡ メニュー</button>
     </div>
 
-    <!-- Top-Center Contextual Notice -->
-    <div class="top-center-notice warn" id="noYakuNotice">役なし（ドラ以外の翻数が1翻以上必要）</div>
+    <!-- Wait Tile Preview Above Standing Hand -->
+    <div class="wait-preview" id="waitPreview" aria-live="polite">
+      <span class="wait-label">待ち：</span>
+      <div class="wait-tiles" id="waitTiles"></div>
+    </div>
 
-    <!-- Action Popup Floating Above Hand (Hidden Unless Executable) -->
+    <!-- Action Popup Placed Between Discard River & Standing Hand -->
     <div class="action-popup" id="actionPopup">
       <button class="popup-btn tsumo" id="btnTsumo" type="button">ツモ</button>
       <button class="popup-btn kan" id="btnKan" type="button">カン</button>
@@ -1245,9 +1623,26 @@
     <div class="choice-banner" id="choiceBanner">
       <div class="choice-header">
         <span id="choiceTitle">カンする組を選択</span>
-        <button class="popup-skip" id="btnChoiceCancel" type="button">キャンセル</button>
+        <button class="popup-skip" id="btnChoiceCancel" type="button" style="height:36px;min-width:80px;">キャンセル</button>
       </div>
       <div class="choice-list" id="choiceList"></div>
+    </div>
+  </div>
+
+  <!-- Seamless Title Overlay (3 Minimal White Lines Over Empty 3D Table) -->
+  <div class="title-screen open" id="titleScreen">
+    <nav class="title-menu" aria-label="タイトルメニュー">
+      <button class="title-menu-btn" id="btnStartManual" type="button">PLAY</button>
+      <button class="title-menu-btn" id="btnStartAuto" type="button">AUTO MODE</button>
+      <button class="title-menu-btn" id="btnTitleSetting" type="button">SETTING</button>
+    </nav>
+  </div>
+
+  <!-- Round 24 Final Phase Entry Banner -->
+  <div class="final-phase-banner" id="finalPhaseBanner" aria-hidden="true">
+    <div class="final-phase-band">
+      <div class="final-phase-title">FINAL PHASE — 24本場</div>
+      <div class="final-phase-sub">最終局面突入</div>
     </div>
   </div>
 
@@ -1257,6 +1652,12 @@
     <div class="dice-subtitle" id="diceSubtitle">今局のドラ牌を抽選</div>
     <div class="dice-scene">
       <div class="dice-cube" id="diceCube">
+        <div class="dice-core-face dice-core-A"></div>
+        <div class="dice-core-face dice-core-B"></div>
+        <div class="dice-core-face dice-core-C"></div>
+        <div class="dice-core-face dice-core-D"></div>
+        <div class="dice-core-face dice-core-E"></div>
+        <div class="dice-core-face dice-core-F"></div>
         <div class="dice-face dice-face-A"><svg class="dice-face-svg tile-A" viewBox="0 0 120 120" aria-hidden="true"><use href="#tile-glyph-A"></use></svg></div>
         <div class="dice-face dice-face-B"><svg class="dice-face-svg tile-B" viewBox="0 0 120 120" aria-hidden="true"><use href="#tile-glyph-B"></use></svg></div>
         <div class="dice-face dice-face-C"><svg class="dice-face-svg tile-C" viewBox="0 0 120 120" aria-hidden="true"><use href="#tile-glyph-C"></use></svg></div>
@@ -1318,88 +1719,54 @@
           <div class="val" id="overBestRound">0点</div>
         </div>
       </div>
-      <button class="btn-primary retry" id="btnRetry" type="button">最初からリトライ</button>
+      <div class="gameover-actions">
+        <button class="btn-primary retry" id="btnRetry" type="button">最初からリトライ</button>
+        <button class="btn-hud" id="btnOverTitle" type="button" style="padding:12px 20px;font-size:1.0rem;">タイトルに戻る</button>
+      </div>
     </div>
   </div>
 
-  <!-- Yaku Reference Modal (No English yaku names; san- + tile icons) -->
-  <div class="modal-backdrop" id="yakuModal" role="dialog" aria-modal="true">
-    <div class="modal-card">
+  <!-- Pause / Settings Menu Modal -->
+  <div class="modal-backdrop menu-layer" id="menuModal" role="dialog" aria-modal="true">
+    <div class="modal-card menu-card" id="menuCard">
       <h2 class="modal-title">
-        <span>役一覧表・ルール</span>
-        <button class="btn-hud" id="btnCloseYaku" type="button">閉じる</button>
+        <span id="menuModalTitle">メニュー</span>
+        <button class="btn-hud" id="btnMenuClose" type="button" style="padding:6px 12px;font-size:0.86rem;">対局に戻る</button>
       </h2>
 
-      <div class="ref-section">
-        <h3>3枚組（手牌の中で成立）</h3>
-        <table class="ref-table">
-          <thead><tr><th>構成</th><th>翻数</th></tr></thead>
-          <tbody id="ref3Body"></tbody>
-        </table>
+      <div class="menu-section">
+        <div class="menu-row">
+          <span>サウンド全体</span>
+          <button class="btn-hud" id="btnMenuSound" type="button" style="padding:6px 14px;font-size:0.86rem;">音ON</button>
+        </div>
+        <div class="menu-row">
+          <span>BGM音量</span>
+          <input class="menu-slider" id="menuBgmSlider" type="range" min="0" max="100" value="42" aria-label="BGM音量" />
+        </div>
+        <div class="menu-row">
+          <span>SE・ボイス音量</span>
+          <input class="menu-slider" id="menuSeSlider" type="range" min="0" max="100" value="85" aria-label="SE音量" />
+        </div>
       </div>
 
-      <div class="ref-section">
-        <h3>4枚組（カンで成立・副露確定）</h3>
-        <table class="ref-table">
-          <thead><tr><th>構成</th><th>翻数</th></tr></thead>
-          <tbody id="ref4Body"></tbody>
-        </table>
+      <div class="menu-confirm-box menu-game-only" id="menuConfirmBox">
+        <div id="menuConfirmText" style="font-size:0.92rem;font-weight:700;color:#fbd5d2;">本当に実行しますか？</div>
+        <div class="menu-confirm-actions">
+          <button class="btn-hud" id="btnMenuConfirmNo" type="button" style="padding:6px 14px;font-size:0.86rem;">キャンセル</button>
+          <button class="btn-primary retry" id="btnMenuConfirmYes" type="button" style="padding:6px 14px;font-size:0.86rem;">実行する</button>
+        </div>
       </div>
 
-      <div class="ref-section">
-        <h3>5枚組（カンでアップグレード）</h3>
-        <table class="ref-table">
-          <thead><tr><th>構成</th><th>翻数</th></tr></thead>
-          <tbody id="ref5Body"></tbody>
-        </table>
-        <p class="ref-note">※4枚組をカンで5枚組にアップグレードすると、元の4枚組の翻数は上書きされます。</p>
-      </div>
-
-      <div class="ref-section">
-        <h3>役一覧</h3>
-        <table class="ref-table">
-          <thead><tr><th>役名</th><th>条件</th><th>翻数</th></tr></thead>
-          <tbody>
-            <tr><td>ドラ</td><td>毎局ダイス抽選で決定（手牌・副露に含まれるドラ牌1枚につき）</td><td>各1翻</td></tr>
-            <tr><td>一盃口</td><td id="refIpekoCond">同系統の組を2組含む</td><td>1翻</td></tr>
-            <tr><td>嶺上開花</td><td>カンで補充した牌でツモ上がり</td><td>1翻</td></tr>
-            <tr><td>海底摸月</td><td>山の最後の1枚（残り山0のツモ）で上がる</td><td>1翻</td></tr>
-            <tr><td id="refIsshokuUn"></td><td>この系統の組だけで構成</td><td>2翻</td></tr>
-            <tr><td id="refIsshokuMan"></td><td>この系統の組だけで構成</td><td>2翻</td></tr>
-            <tr><td id="refIsshokuChin"></td><td>この系統の組だけで構成</td><td>2翻</td></tr>
-            <tr><td id="refSanCell"></td><td>完全に同じ3枚組を3組揃える（混在不可）</td><td>6翻</td></tr>
-            <tr><td><strong>天和（役満）</strong></td><td>配牌後の第1ツモで上がる</td><td><strong>36,000点（山+4枚）</strong></td></tr>
-          </tbody>
-        </table>
-      </div>
-
-      <div class="ref-section">
-        <h3>点数・山追加テーブル（合計翻数）</h3>
-        <table class="ref-table">
-          <thead><tr><th>ランク</th><th>合計翻数</th><th>得点</th><th>山追加</th></tr></thead>
-          <tbody>
-            <tr><td>通常</td><td>1〜3翻</td><td>4,000点</td><td>+2枚</td></tr>
-            <tr><td>満貫</td><td>4〜5翻</td><td>8,000点</td><td>+4枚</td></tr>
-            <tr><td>跳満</td><td>6〜7翻</td><td>12,000点</td><td>+5枚</td></tr>
-            <tr><td>倍満</td><td>8〜10翻</td><td>16,000点</td><td>+7枚</td></tr>
-            <tr><td>三倍満</td><td>11〜12翻</td><td>24,000点</td><td>+12枚</td></tr>
-            <tr><td>数え役満</td><td>13翻〜</td><td>36,000点</td><td>+18枚</td></tr>
-            <tr><td>役満（天和）</td><td>特別役</td><td>36,000点</td><td>+4枚</td></tr>
-          </tbody>
-        </table>
-        <p class="ref-note">
-          ・<strong>1翻縛り（ドラのみアガリ不可）：</strong>アガリには、ドラ以外の翻数（組の翻数＋役一覧の翻数）の合計が <strong>1翻以上</strong> 必要です。<br />
-          ・全48枚デッキ構成：<span id="refDoubleTileInline" style="display:inline-flex;vertical-align:middle;margin:0 3px;"></span> 12枚 / その他4種 各8枚 / <span id="refDoubleTileInline2" style="display:inline-flex;vertical-align:middle;margin:0 3px;"></span> 4枚（毎局シャッフルして初手8枚＋山を配牌）。<br />
-          ・各局開始時のドラ、およびカン／加カン後の嶺上牌補充はダイス抽選（全6種均等 1/6）で決定します（嶺上補充では山は減りません）。<br />
-          ・初期山札・上限：ゲーム開始時の山は <strong>30枚</strong>、山の最大上限は初期 <strong>40枚</strong> です。1本場クリアごとに上限が1枚減少し、下限20枚となります（役満・数え役満での上がり時は上限が減少しません）。<br />
-          ・<strong>オーバーヒールボーナス：</strong>山の上限を超えて回復した分は、1枚につき <strong>+1,000点</strong> のボーナスに変換されます。
-        </p>
+      <div class="menu-btn-stack menu-game-only">
+        <button class="menu-action-btn danger" id="btnMenuRestart" type="button">最初からやり直す</button>
+        <button class="menu-action-btn danger" id="btnMenuTitle" type="button">タイトルへ戻る</button>
       </div>
     </div>
   </div>
 
   <script src="./assets/vendor/three.min.js"></script>
   <script src="./js/game-logic.js"></script>
+  <script src="./js/cpu-ai.js"></script>
   <script src="./js/tile-assets.js"></script>
   <script src="./js/bgm-engine.js"></script>
   <script src="./js/renderer-3d.js"></script>

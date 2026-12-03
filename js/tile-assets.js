@@ -16,37 +16,40 @@
     G: "M 54.2 25.2 L 65.8 25.2 L 54.8 45.0 L 77.5 45.0 L 83.2 34.8 L 94.7 34.8 L 89.5 45.0 L 100.7 45.0 L 106.2 54.3 L 103.7 54.8 L 83.5 55.0 L 72.0 75.2 L 65.8 65.8 L 71.3 55.2 L 48.8 55.2 L 37.7 73.8 L 37.8 76.5 L 42.7 84.7 L 88.8 84.7 L 83.7 95.0 L 37.0 95.0 L 25.5 75.7 L 36.8 55.2 L 14.0 55.2 L 19.7 45.0 L 42.8 45.0 Z"
   };
 
-  // Muted Japanese-modern matte palette (D=#735D78, F=#B38E30)
+  // Muted Japanese-modern matte palette (D=#735D78, F=#9A6B16 deep amber for crisp contrast)
   const TILE_COLORS = {
     A: "#7A5C4D",
     B: "#A84A4A",
     C: "#4A6680",
     D: "#735D78",
     E: "#55755F",
-    F: "#B38E30",
+    F: "#9A6B16",
     G: "#5E4010"
   };
 
-  // Real Japanese Mahjong tile look: matte ivory front + traditional orange back; Dora = muted vermilion-terracotta base
+  // Real Japanese Mahjong tile look: calm matte ivory front + traditional orange back; Dora = muted vermilion-terracotta base; Rinshan = matte dusty cyan
   const TILE_BODY_PALETTE = {
     normal: {
-      faceTop: "#F0ECE3",
-      faceBottom: "#E6E0D3",
-      side: "#E4DDD0",
-      back: "#D87B22"
+      faceTop: "#EAE5DA",
+      faceBottom: "#E0D9CA",
+      side: "#DAD2C2",
+      back: "#D87B22",
+      rinshanBack: "#6FA8BA"
     },
     dora: {
       faceTop: "#DF9E92",
       faceBottom: "#D18A7D",
       side: "#C77D70",
-      back: "#B34B24"
+      back: "#B34B24",
+      rinshanBack: "#5B93A8"
     },
     gold: {
       faceTop: "#F3E2AC",
       faceMid: "#CFA952",
       faceBottom: "#A87F2E",
       side: "#B58D38",
-      back: "#9A6C1B"
+      back: "#9A6C1B",
+      rinshanBack: "#6FA8BA"
     }
   };
 
@@ -107,9 +110,10 @@
     return svg;
   }
 
-  function createTileElement(type, sizeClass = "tile-sm", extraClass = "", isDoraHighlight = false) {
+  function createTileElement(type, sizeClass = "tile-sm", extraClass = "", isDoraHighlight = false, isRinshanTile = false) {
     const classes = ["tile", `tile-${type}`, sizeClass];
     if (isDoraHighlight) classes.push("dora-tile");
+    if (isRinshanTile) classes.push("rinshan-tile");
     if (extraClass) classes.push(extraClass);
 
     const el = document.createElement("div");
@@ -240,7 +244,7 @@
     ctx.fill(path2d, "evenodd");
     ctx.restore();
 
-    // 3) Carved ink fill with soft interior rim darkening
+    // 3) Carved ink fill with reinforced dark contour so light angles/minification never wash out strokes
     if (isGold) {
       const fgGrad = ctx.createLinearGradient(0, 0, 120, 120);
       fgGrad.addColorStop(0, "#6B4B10");
@@ -252,14 +256,13 @@
       strokeGrad.addColorStop(0, "#F5E6B3");
       strokeGrad.addColorStop(1, "#8C6824");
       ctx.strokeStyle = strokeGrad;
-      ctx.lineWidth = 1.4;
+      ctx.lineWidth = 1.6;
       ctx.stroke(path2d);
     } else {
       ctx.fillStyle = TILE_COLORS[type];
       ctx.fill(path2d, "evenodd");
-      // Subtle recessed rim outline for crisp carved depth
-      ctx.strokeStyle = "rgba(18, 12, 10, 0.22)";
-      ctx.lineWidth = 1.1;
+      ctx.strokeStyle = "rgba(22, 16, 12, 0.42)";
+      ctx.lineWidth = 1.8;
       ctx.stroke(path2d);
     }
     ctx.restore();

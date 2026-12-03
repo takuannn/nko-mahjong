@@ -2,13 +2,16 @@
   "use strict";
 
   /**
-   * Pure Mahjong-like solo game logic (nko_mahjong.md rules preserved verbatim).
-   * Zero DOM or 3D/FX dependencies so rules and simulations remain decoupled.
+   * Pure Mahjong-like solo game logic (Final Balance Specification).
+   * - Initial hand 8 + Wall 32, Max cap 40 -> -1 per clear down to floor 16 (24本場 = limit 16).
+   * - Recovery curve: +1 / +2 / +4 / +7 / +11 / +16.
+   * - Tenho removed; G appears as 1st initial hand tile with 1/64 chance from Round 24+.
+   * - Forming 3 valid melds always permits Tsumo (no 1-han binding block).
    */
 
   const TILE_TYPES = ["A", "B", "C", "D", "E", "F"];
   const ALL_TILE_TYPES = ["A", "B", "C", "D", "E", "F", "G"];
-  const BASE_DECK_COUNTS = { A: 8, B: 8, C: 8, D: 12, E: 8, F: 4 };
+  const BASE_DECK_COUNTS = { A: 8, B: 8, C: 8, D: 16, E: 8, F: 4 };
 
   const TILES = {
     A: { type: "A", order: 0 },
@@ -61,21 +64,19 @@
   const SAN_ALLOWED_GROUPS = new Set(["UNKO", "MANKO", "CHINKO", "UNCHI"]);
 
   const INITIAL_HAND_SIZE = 8;
-  const INITIAL_WALL_SIZE = 30;
+  const INITIAL_WALL_SIZE = 32;
   const BASE_MAX_WALL_SIZE = 40;
-  const MIN_MAX_WALL_SIZE = 20;
+  const MIN_MAX_WALL_SIZE = 16;
   const MAX_MELDS = 3;
   const OVERHEAL_POINTS_PER_TILE = 1000;
-  const SECRET_START_ROUND = 20;
-  const SECRET_TILE_PROB = 1 / 1024;
-  const TENHO_WALL_BONUS = 4;
-  const OSECHINKO_WALL_BONUS = 18;
-  const OSECHINKO_MAX_WALL_BOOST = 5;
+  const SECRET_START_ROUND = 24;
+  const SECRET_TILE_PROB = 1 / 64;
+  const OSECHINKO_WALL_BONUS = 16;
 
   let nextUid = 1;
 
-  function createTile(type) {
-    return { uid: nextUid++, type };
+  function createTile(type, isRinshanTile = false) {
+    return { uid: nextUid++, type, isRinshanTile: Boolean(isRinshanTile) };
   }
 
   function shuffleArray(arr, rng = Math.random) {
@@ -92,6 +93,7 @@
   function countTileTypes(tiles) {
     const counts = { A: 0, B: 0, C: 0, D: 0, E: 0, F: 0, G: 0 };
     for (const t of tiles) {
+      if (!t) continue;
       const key = typeof t === "string" ? t : t.type;
       if (counts[key] !== undefined) counts[key]++;
     }
@@ -111,21 +113,21 @@
 
   function evaluateHanTier(totalHan) {
     if (totalHan >= 13) {
-      return { rankName: "数え役満", points: 36000, wallBonus: 18, isYakuman: true };
+      return { rankName: "数え役満", points: 36000, wallBonus: 16, isYakuman: true };
     }
     if (totalHan >= 11) {
-      return { rankName: "三倍満", points: 24000, wallBonus: 12, isYakuman: false };
+      return { rankName: "三倍満", points: 24000, wallBonus: 11, isYakuman: false };
     }
     if (totalHan >= 8) {
       return { rankName: "倍満", points: 16000, wallBonus: 7, isYakuman: false };
     }
     if (totalHan >= 6) {
-      return { rankName: "跳満", points: 12000, wallBonus: 5, isYakuman: false };
+      return { rankName: "跳満", points: 12000, wallBonus: 4, isYakuman: false };
     }
     if (totalHan >= 4) {
-      return { rankName: "満貫", points: 8000, wallBonus: 4, isYakuman: false };
+      return { rankName: "満貫", points: 8000, wallBonus: 2, isYakuman: false };
     }
-    return { rankName: "通常", points: 4000, wallBonus: 2, isYakuman: false };
+    return { rankName: "通常", points: 4000, wallBonus: 1, isYakuman: false };
   }
 
   function buildShuffledBaseDeck(rng = Math.random) {
@@ -139,20 +141,24 @@
     return shuffleArray(deck, rng);
   }
 
+  /**
+   * Shuffle all 52 tiles, take top 8 as initial hand (with 1/64 secret G on slot 0 from Round 20+),
+   * and take `wallSize` tiles from the remaining 44 tiles as the wall.
+   */
   function createRoundDeck(wallSize, round = 0, rng = Math.random) {
+    let pool = buildShuffledBaseDeck(rng);
     const totalNeeded = INITIAL_HAND_SIZE + wallSize;
-    let pool = [];
     while (pool.length < totalNeeded) {
       pool = pool.concat(buildShuffledBaseDeck(rng));
     }
-    const hand = sortHand(pool.slice(0, INITIAL_HAND_SIZE));
-    const wall = pool.slice(INITIAL_HAND_SIZE, totalNeeded);
+    const rawHand = pool.slice(0, INITIAL_HAND_SIZE);
+    const remainingPool = pool.slice(INITIAL_HAND_SIZE);
+    const wall = remainingPool.slice(0, Math.min(wallSize, remainingPool.length));
 
-    if (round >= SECRET_START_ROUND && wall.length > 0 && rng() < SECRET_TILE_PROB) {
-      const replaceIdx = Math.floor(rng() * wall.length);
-      wall[replaceIdx] = createTile("G");
+    if (round >= SECRET_START_ROUND && rawHand.length > 0 && rng() < SECRET_TILE_PROB) {
+      rawHand[0] = createTile("G", false);
     }
-    return { hand, wall };
+    return { hand: sortHand(rawHand), wall };
   }
 
   function rollNkoDiceType(rng = Math.random) {
@@ -160,18 +166,14 @@
   }
 
   function drawRandomTileOutsideWall(rng = Math.random) {
-    return createTile(rollNkoDiceType(rng));
+    return createTile(rollNkoDiceType(rng), true);
   }
 
-  function computeNextMaxWall(currentMaxWall, isYakumanWin, hasOsechinko = false) {
-    let next = currentMaxWall;
-    if (!isYakumanWin) {
-      next = Math.max(MIN_MAX_WALL_SIZE, next - 1);
-    }
-    if (hasOsechinko) {
-      next += OSECHINKO_MAX_WALL_BOOST;
-    }
-    return next;
+  /**
+   * Unconditionally decrease max wall by 1 per clear down to MIN_MAX_WALL_SIZE (16).
+   */
+  function computeNextMaxWall(currentMaxWall) {
+    return Math.max(MIN_MAX_WALL_SIZE, currentMaxWall - 1);
   }
 
   function computeNextWallCount(remainingWall, totalWallBonus, nextMaxWall) {
@@ -186,14 +188,21 @@
     };
   }
 
-  function removeTilesByType(hand, requiredTypes) {
+  function consumeTilesByType(hand, requiredTypes) {
     const remaining = hand.slice();
+    const rinshanFlags = [];
     for (const reqType of requiredTypes) {
-      const idx = remaining.findIndex((t) => t.type === reqType);
+      const idx = remaining.findIndex((t) => t && t.type === reqType);
       if (idx === -1) return null;
+      rinshanFlags.push(Boolean(remaining[idx].isRinshanTile));
       remaining.splice(idx, 1);
     }
-    return remaining;
+    return { remaining, rinshanFlags };
+  }
+
+  function removeTilesByType(hand, requiredTypes) {
+    const res = consumeTilesByType(hand, requiredTypes);
+    return res ? res.remaining : null;
   }
 
   function getAvailableKans(hand, confirmedMelds) {
@@ -226,17 +235,16 @@
     return options;
   }
 
-  function scoreThreeMeldsPartition(handMelds, confirmedMelds, remainingWallCount, isRinshan = false, isFirstDraw = false, doraType = null) {
+  function scoreThreeMeldsPartition(handMelds, confirmedMelds, remainingWallCount, isRinshan = false, doraType = null) {
     const allMelds = [...confirmedMelds, ...handMelds];
     let baseHan = 0;
     let doraCount = 0;
-    const groupCounts = Object.create(null);
+    const idCounts = Object.create(null);
     const hasOsechinko = allMelds.some((m) => m.id === "OSECHINKO");
 
     for (const m of allMelds) {
       baseHan += m.han;
-      const bg = getMeldBaseGroup(m.id);
-      groupCounts[bg] = (groupCounts[bg] || 0) + 1;
+      idCounts[m.id] = (idCounts[m.id] || 0) + 1;
       if (doraType) {
         for (const t of m.tiles) {
           if (t === doraType) doraCount += 1;
@@ -252,7 +260,6 @@
     let sanCutinText = "";
     let sanAudioKey = "";
 
-    // Exclusive priority: 三〇〇 (6翻, strict exact same 3-tile meld x3) -> 〇〇一色 (2翻) -> 一盃口 (1翻, relaxed family group)
     if (
       allMelds.length === 3 &&
       allMelds[0].size === 3 &&
@@ -297,17 +304,18 @@
           hanText: "2翻"
         });
         nonDoraYakuHan += 2;
-      } else {
-        const hasIpeko = Object.values(groupCounts).some((cnt) => cnt >= 2);
-        if (hasIpeko) {
-          bonuses.push({
-            kind: "ipeko",
-            label: "一盃口",
-            han: 1,
-            hanText: "1翻"
-          });
-          nonDoraYakuHan += 1;
-        }
+      }
+
+      // Strict Ipeko: 2 identical meld IDs; coexists with Isshoku, excluded by San-xxx
+      const hasIpeko = Object.values(idCounts).some((cnt) => cnt >= 2);
+      if (hasIpeko) {
+        bonuses.push({
+          kind: "ipeko",
+          label: "一盃口",
+          han: 1,
+          hanText: "1翻"
+        });
+        nonDoraYakuHan += 1;
       }
     }
 
@@ -342,14 +350,13 @@
       });
     }
 
-    const isTenho = Boolean(isFirstDraw);
     const nonDoraHan = baseHan + nonDoraYakuHan;
-    const isValidWin = hasOsechinko || isTenho || nonDoraHan >= 1;
+    const totalHan = nonDoraHan + doraCount;
+    const isValidWin = true;
     let rankName;
     let totalPoints;
     let totalWallBonus;
     let isYakuman;
-    const totalHan = nonDoraHan + doraCount;
 
     if (hasOsechinko) {
       bonuses.push({
@@ -364,18 +371,6 @@
       totalPoints = 36000;
       totalWallBonus = OSECHINKO_WALL_BONUS;
       isYakuman = true;
-    } else if (isTenho) {
-      bonuses.push({
-        kind: "tenho",
-        label: "天和（役満）",
-        romaji: "TENHO",
-        han: 0,
-        hanText: "役満"
-      });
-      rankName = "役満";
-      totalPoints = 36000;
-      totalWallBonus = TENHO_WALL_BONUS;
-      isYakuman = true;
     } else {
       const tier = evaluateHanTier(totalHan);
       rankName = tier.rankName;
@@ -384,7 +379,7 @@
       isYakuman = tier.isYakuman;
     }
 
-    const isKazoeYakuman = !hasOsechinko && !isTenho && rankName === "数え役満";
+    const isKazoeYakuman = !hasOsechinko && rankName === "数え役満";
 
     return {
       allMelds,
@@ -399,7 +394,6 @@
       totalWallBonus,
       isYakuman,
       isKazoeYakuman,
-      isTenho,
       hasOsechinko,
       isSan,
       sanName,
@@ -409,13 +403,14 @@
     };
   }
 
-  function findWinEvaluationWithShapeCheck(hand, confirmedMelds, remainingWallCount, isRinshan = false, isFirstDraw = false, doraType = null) {
+  function findWinEvaluationWithShapeCheck(hand, confirmedMelds, remainingWallCount, isRinshan = false, doraType = null) {
+    const cleanHand = hand.filter(Boolean);
     const needed = MAX_MELDS - confirmedMelds.length;
-    if (needed < 0 || hand.length !== needed * 3) {
+    if (needed < 0 || cleanHand.length !== needed * 3) {
       return { best: null, hasCompletedShape: false };
     }
 
-    const counts = countTileTypes(hand);
+    const counts = countTileTypes(cleanHand);
     if (counts.G > 0) {
       return { best: null, hasCompletedShape: false };
     }
@@ -440,10 +435,8 @@
           confirmedMelds,
           remainingWallCount,
           isRinshan,
-          isFirstDraw,
           doraType
         );
-        if (!candidate.isValidWin) return;
         if (
           !best ||
           candidate.totalPoints > best.totalPoints ||
@@ -470,29 +463,30 @@
     return { best, hasCompletedShape };
   }
 
-  function findBestWinEvaluation(hand, confirmedMelds, remainingWallCount, isRinshan = false, isFirstDraw = false, doraType = null) {
-    return findWinEvaluationWithShapeCheck(hand, confirmedMelds, remainingWallCount, isRinshan, isFirstDraw, doraType).best;
+  function findBestWinEvaluation(hand, confirmedMelds, remainingWallCount, isRinshan = false, doraType = null) {
+    return findWinEvaluationWithShapeCheck(hand, confirmedMelds, remainingWallCount, isRinshan, doraType).best;
   }
 
-  function isHandTenpai(hand, confirmedMelds, remainingWallCount, doraType = null, isRinshan = false, isFirstDraw = false) {
+  function isHandTenpai(hand, confirmedMelds, remainingWallCount, doraType = null, isRinshan = false) {
+    const cleanHand = hand.filter(Boolean);
     const needed = MAX_MELDS - confirmedMelds.length;
     if (needed <= 0) return false;
 
-    if (hand.length === needed * 3) {
-      if (findBestWinEvaluation(hand, confirmedMelds, remainingWallCount, isRinshan, isFirstDraw, doraType) !== null) {
+    if (cleanHand.length === needed * 3) {
+      if (findBestWinEvaluation(cleanHand, confirmedMelds, remainingWallCount, isRinshan, doraType) !== null) {
         return true;
       }
       if (remainingWallCount <= 0) return false;
       const nextWall = Math.max(0, remainingWallCount - 1);
       const triedDiscard = new Set();
-      for (let i = 0; i < hand.length; i++) {
-        const dType = hand[i].type;
+      for (let i = 0; i < cleanHand.length; i++) {
+        const dType = cleanHand[i].type;
         if (triedDiscard.has(dType)) continue;
         triedDiscard.add(dType);
-        const subHand = hand.slice(0, i).concat(hand.slice(i + 1));
+        const subHand = cleanHand.slice(0, i).concat(cleanHand.slice(i + 1));
         for (const waitType of TILE_TYPES) {
           const cand = [...subHand, { uid: -1, type: waitType }];
-          if (findBestWinEvaluation(cand, confirmedMelds, nextWall, false, false, doraType) !== null) {
+          if (findBestWinEvaluation(cand, confirmedMelds, nextWall, false, doraType) !== null) {
             return true;
           }
         }
@@ -500,12 +494,12 @@
       return false;
     }
 
-    if (hand.length === needed * 3 - 1) {
+    if (cleanHand.length === needed * 3 - 1) {
       if (remainingWallCount <= 0) return false;
       const nextWall = Math.max(0, remainingWallCount - 1);
       for (const waitType of TILE_TYPES) {
-        const cand = [...hand, { uid: -1, type: waitType }];
-        if (findBestWinEvaluation(cand, confirmedMelds, nextWall, false, false, doraType) !== null) {
+        const cand = [...cleanHand, { uid: -1, type: waitType }];
+        if (findBestWinEvaluation(cand, confirmedMelds, nextWall, false, doraType) !== null) {
           return true;
         }
       }
@@ -513,6 +507,32 @@
     }
 
     return false;
+  }
+
+  /**
+   * Return winning tile types if discarding `discardUid` leaves the hand in Tenpai.
+   */
+  function getWaitingTileTypesAfterDiscard(hand, discardUid, confirmedMelds, remainingWallCount, doraType = null) {
+    if (remainingWallCount <= 0) return [];
+    const cleanHand = hand.filter(Boolean);
+    const idx = cleanHand.findIndex((t) => t.uid === discardUid);
+    if (idx === -1) return [];
+
+    const needed = MAX_MELDS - confirmedMelds.length;
+    if (needed <= 0) return [];
+
+    const subHand = cleanHand.slice(0, idx).concat(cleanHand.slice(idx + 1));
+    if (subHand.length !== needed * 3 - 1) return [];
+
+    const nextWall = Math.max(0, remainingWallCount - 1);
+    const waits = [];
+    for (const waitType of TILE_TYPES) {
+      const cand = [...subHand, { uid: -1, type: waitType }];
+      if (findBestWinEvaluation(cand, confirmedMelds, nextWall, false, doraType) !== null) {
+        waits.push(waitType);
+      }
+    }
+    return waits;
   }
 
   const LogicAPI = {
@@ -536,9 +556,7 @@
     OVERHEAL_POINTS_PER_TILE,
     SECRET_START_ROUND,
     SECRET_TILE_PROB,
-    TENHO_WALL_BONUS,
     OSECHINKO_WALL_BONUS,
-    OSECHINKO_MAX_WALL_BOOST,
     createTile,
     shuffleArray,
     countTileTypes,
@@ -552,13 +570,15 @@
     computeNextMaxWall,
     computeNextWallCount,
     computeOverhealBonus,
+    consumeTilesByType,
     removeTilesByType,
     getAvailableKans,
     getAvailableKakans,
     scoreThreeMeldsPartition,
     findWinEvaluationWithShapeCheck,
     findBestWinEvaluation,
-    isHandTenpai
+    isHandTenpai,
+    getWaitingTileTypesAfterDiscard
   };
 
   function registerGlobalLogicDebug(extra = {}) {
