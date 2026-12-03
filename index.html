@@ -1,21 +1,24 @@
 <!DOCTYPE html>
-<html lang="ja">
+<html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>麻雀ライク・ソロゲーム</title>
+  <title>NKO MAHJONG</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800&family=Inter:wght@500;600;700;800&display=swap" rel="stylesheet" />
   <style>
     :root {
-      --hud-bg: rgba(7, 15, 13, 0.54);
+      --hud-bg: rgba(7, 15, 13, 0.56);
       --hud-border: rgba(255, 255, 255, 0.14);
       --gold: #d4af57;
-      --gold-bright: #f2cf72;
+      --gold-bright: #e8c56e;
       --text-main: #eef2f0;
       --text-muted: #98a8a1;
       --danger: #dc453d;
       --warn: #d98c2b;
-      --font-jp: "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Meiryo", "Noto Sans JP", sans-serif;
-      --font-serif: "Hiragino Mincho ProN", "Yu Mincho", "MS PMincho", Georgia, serif;
+      --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --font-serif: "Cinzel", Georgia, "Times New Roman", serif;
       --font-display: "Impact", "Arial Black", "Segoe UI Black", sans-serif;
     }
 
@@ -32,7 +35,7 @@
       height: 100%;
       overflow: hidden;
       overscroll-behavior: none;
-      font-family: var(--font-jp);
+      font-family: var(--font-sans);
       color: var(--text-main);
       background: #040b09;
     }
@@ -128,8 +131,8 @@
       50% { opacity: 0.95; }
     }
 
-    /* Final Phase Entry Banner */
-    .final-phase-banner {
+    /* Center Round Start Splash (White 0-19 / Antique Gold & Violet Glow 20+) */
+    .round-splash {
       position: fixed;
       inset: 0;
       z-index: 185;
@@ -137,45 +140,76 @@
       display: none;
       align-items: center;
       justify-content: center;
-      background: rgba(6, 4, 12, 0.45);
+      padding: 20px;
     }
 
-    .final-phase-banner.active {
+    .round-splash.active {
       display: flex;
-      animation: final-banner-fade 1.9s ease forwards;
+      animation: round-splash-fade 0.92s cubic-bezier(0.22, 0.85, 0.35, 1) forwards;
     }
 
-    @keyframes final-banner-fade {
-      0% { opacity: 0; }
-      15% { opacity: 1; }
-      78% { opacity: 1; }
-      100% { opacity: 0; }
+    .round-splash.high-round.active {
+      animation: round-splash-high 1.15s cubic-bezier(0.18, 0.88, 0.3, 1) forwards;
     }
 
-    .final-phase-band {
-      width: 100vw;
-      padding: 20px 24px;
-      text-align: center;
-      background: linear-gradient(90deg, rgba(16, 10, 26, 0.25) 0%, rgba(36, 18, 52, 0.92) 50%, rgba(16, 10, 26, 0.25) 100%);
-      border-top: 1px solid rgba(212, 175, 87, 0.7);
-      border-bottom: 1px solid rgba(212, 175, 87, 0.7);
-      box-shadow: 0 0 36px rgba(80, 32, 110, 0.65);
+    .round-splash-inner {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      padding: 12px 32px;
     }
 
-    .final-phase-title {
+    .round-splash-line {
+      display: none;
+      width: clamp(190px, 42vw, 380px);
+      height: 1px;
+      background: linear-gradient(90deg, transparent 0%, rgba(232, 197, 110, 0.9) 50%, transparent 100%);
+      box-shadow: 0 0 12px rgba(232, 197, 110, 0.45);
+    }
+
+    .round-splash.high-round .round-splash-line {
+      display: block;
+    }
+
+    .round-splash-text {
       font-family: var(--font-serif);
-      font-size: clamp(1.5rem, 4.5vw, 2.5rem);
+      font-size: clamp(2rem, 6.2vw, 3.3rem);
       font-weight: 800;
-      letter-spacing: 0.2em;
-      color: var(--gold-bright);
-      text-shadow: 0 2px 14px rgba(0, 0, 0, 0.9);
+      letter-spacing: 0.22em;
+      text-indent: 0.22em;
+      color: rgba(255, 255, 255, 0.96);
+      text-shadow: 0 4px 20px rgba(0, 0, 0, 0.92);
+      white-space: nowrap;
     }
 
-    .final-phase-sub {
-      margin-top: 4px;
-      font-size: 0.92rem;
-      letter-spacing: 0.12em;
-      color: #dfd3ea;
+    .round-splash.high-round .round-splash-text {
+      color: #E8C56E;
+      text-shadow:
+        0 0 18px rgba(124, 58, 178, 0.72),
+        0 0 34px rgba(232, 197, 110, 0.45),
+        0 4px 20px rgba(0, 0, 0, 0.95);
+      animation: high-round-tracking 1.15s cubic-bezier(0.16, 0.9, 0.28, 1) forwards;
+    }
+
+    @keyframes round-splash-fade {
+      0% { opacity: 0; transform: scale(0.96); }
+      20% { opacity: 1; transform: scale(1); }
+      76% { opacity: 1; transform: scale(1); }
+      100% { opacity: 0; transform: scale(1.02); }
+    }
+
+    @keyframes round-splash-high {
+      0% { opacity: 0; transform: scale(0.94); }
+      22% { opacity: 1; transform: scale(1); }
+      78% { opacity: 1; transform: scale(1.01); }
+      100% { opacity: 0; transform: scale(1.03); }
+    }
+
+    @keyframes high-round-tracking {
+      0% { letter-spacing: 0.18em; text-indent: 0.18em; }
+      100% { letter-spacing: 0.30em; text-indent: 0.30em; }
     }
 
     /* Four-Corner Transparent HUD */
@@ -236,21 +270,33 @@
     }
 
     .hud-label {
-      font-size: 0.78rem;
-      letter-spacing: 0.08em;
+      font-family: var(--font-serif);
+      font-size: 0.72rem;
+      letter-spacing: 0.12em;
       color: var(--text-muted);
       font-weight: 700;
     }
 
     .hud-value {
-      font-size: 1.34rem;
-      font-weight: 800;
+      font-family: var(--font-sans);
+      font-size: 1.28rem;
+      font-weight: 700;
       font-variant-numeric: tabular-nums;
       color: var(--text-main);
     }
 
-    .hud-value.gold {
+    .hud-value.gold,
+    .hud-round-val {
+      font-family: var(--font-serif);
+      letter-spacing: 0.08em;
       color: var(--gold);
+    }
+
+    .side-tile-icon {
+      width: 24px;
+      height: 17px;
+      flex-shrink: 0;
+      filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.45));
     }
 
     .hud-divider {
@@ -331,10 +377,10 @@
       background: rgba(18, 13, 10, 0.78);
       border: 1px solid rgba(212, 175, 87, 0.56);
       font-family: var(--font-serif);
-      font-size: 1.36rem;
+      font-size: 1.24rem;
       font-weight: 700;
-      letter-spacing: 0.26em;
-      text-indent: 0.26em;
+      letter-spacing: 0.22em;
+      text-indent: 0.22em;
       color: #e8cf8c;
       box-shadow: 0 4px 18px rgba(0, 0, 0, 0.58);
     }
@@ -373,10 +419,10 @@
       border: 1px solid var(--hud-border);
       background: var(--hud-bg);
       color: var(--text-main);
-      font-family: inherit;
-      font-size: 0.94rem;
+      font-family: var(--font-serif);
+      font-size: 0.88rem;
       font-weight: 700;
-      letter-spacing: 0.05em;
+      letter-spacing: 0.08em;
       padding: 10px 16px;
       border-radius: 8px;
       cursor: pointer;
@@ -483,7 +529,7 @@
       height: 48px;
       min-width: 96px;
       padding: 0 18px;
-      font-family: inherit;
+      font-family: var(--font-serif);
       border-radius: 8px;
       cursor: pointer;
       transition: transform 0.12s ease, filter 0.12s ease;
@@ -846,25 +892,17 @@
 
     .dice-banner-title {
       font-family: var(--font-serif);
-      font-size: clamp(1.5rem, 3.8vw, 2.2rem);
-      font-weight: 700;
-      letter-spacing: 0.22em;
-      text-indent: 0.22em;
+      font-size: clamp(1.7rem, 4.2vw, 2.5rem);
+      font-weight: 800;
+      letter-spacing: 0.24em;
+      text-indent: 0.24em;
       color: #e8cf8c;
-      text-shadow: 0 3px 12px rgba(0, 0, 0, 0.85);
+      text-shadow: 0 3px 14px rgba(0, 0, 0, 0.88);
       text-align: center;
     }
 
     .dice-overlay.mode-rinshan .dice-banner-title {
-      color: #df7a68;
-    }
-
-    .dice-subtitle {
-      font-size: 0.94rem;
-      font-weight: 700;
-      color: var(--text-muted);
-      margin-top: -12px;
-      letter-spacing: 0.08em;
+      color: #6fb8cc;
     }
 
     .dice-scene {
@@ -1149,8 +1187,10 @@
 
     .modal-title {
       margin: 0;
-      font-size: 1.32rem;
+      font-family: var(--font-serif);
+      font-size: 1.26rem;
       font-weight: 800;
+      letter-spacing: 0.1em;
       color: var(--gold);
       display: flex;
       align-items: center;
@@ -1160,6 +1200,7 @@
 
     .modal-title.gameover-title {
       color: #e56b64;
+      letter-spacing: 0.14em;
     }
 
     .menu-section {
@@ -1172,17 +1213,99 @@
       padding: 12px 14px;
     }
 
+    .audio-row {
+      display: grid;
+      grid-template-columns: 74px 36px 1fr;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .audio-label {
+      font-family: var(--font-serif);
+      font-size: 0.82rem;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      color: var(--text-main);
+    }
+
+    .btn-mute {
+      appearance: none;
+      width: 34px;
+      height: 30px;
+      border-radius: 6px;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      background: rgba(255, 255, 255, 0.07);
+      color: var(--gold-bright);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+    }
+
+    .btn-mute:hover {
+      background: rgba(255, 255, 255, 0.14);
+      border-color: rgba(212, 175, 87, 0.5);
+    }
+
+    .btn-mute.muted {
+      color: #e56b64;
+      border-color: rgba(220, 69, 61, 0.45);
+      background: rgba(120, 24, 24, 0.28);
+    }
+
+    .btn-mute svg {
+      width: 17px;
+      height: 17px;
+      pointer-events: none;
+    }
+
+    .btn-mute .icon-off {
+      display: none;
+    }
+
+    .btn-mute.muted .icon-on {
+      display: none;
+    }
+
+    .btn-mute.muted .icon-off {
+      display: block;
+    }
+
     .menu-row {
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 12px;
-      font-size: 0.94rem;
+      font-family: var(--font-serif);
+      font-size: 0.86rem;
       font-weight: 700;
+      letter-spacing: 0.08em;
+    }
+
+    .btn-toggle-fx {
+      appearance: none;
+      min-width: 72px;
+      padding: 6px 14px;
+      border-radius: 7px;
+      border: 1px solid rgba(212, 175, 87, 0.52);
+      background: rgba(212, 175, 87, 0.16);
+      color: var(--gold-bright);
+      font-family: var(--font-sans);
+      font-size: 0.84rem;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      cursor: pointer;
+    }
+
+    .btn-toggle-fx.off {
+      border-color: rgba(255, 255, 255, 0.2);
+      background: rgba(255, 255, 255, 0.05);
+      color: var(--text-muted);
     }
 
     .menu-slider {
-      width: 145px;
+      width: 100%;
       accent-color: var(--gold);
       cursor: pointer;
     }
@@ -1201,9 +1324,10 @@
       border: 1px solid rgba(255, 255, 255, 0.16);
       background: rgba(255, 255, 255, 0.06);
       color: var(--text-main);
-      font-family: inherit;
-      font-size: 0.96rem;
+      font-family: var(--font-serif);
+      font-size: 0.92rem;
       font-weight: 700;
+      letter-spacing: 0.08em;
       cursor: pointer;
     }
 
@@ -1273,35 +1397,90 @@
       background: rgba(212, 175, 87, 0.07);
       border: 1px solid rgba(212, 175, 87, 0.28);
       border-radius: 10px;
-      padding: 12px 14px;
+      padding: 14px 16px;
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-      gap: 10px;
+      gap: 12px;
+      align-items: center;
     }
 
     .summary-item .label {
-      font-size: 0.78rem;
+      font-family: var(--font-serif);
+      font-size: 0.74rem;
+      letter-spacing: 0.1em;
       color: var(--text-muted);
       font-weight: 700;
+      margin-bottom: 3px;
     }
 
     .summary-item .val {
+      font-family: var(--font-sans);
       font-size: 1.24rem;
-      font-weight: 900;
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
       color: var(--text-main);
+    }
+
+    .summary-item .val.rank-headline {
+      font-family: var(--font-serif);
+      font-size: 1.16rem;
+      letter-spacing: 0.08em;
+      color: var(--gold-bright);
     }
 
     .summary-item .val.accent {
       color: var(--gold);
     }
 
-    .wall-calc {
+    .summary-score-stack {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 3px;
+    }
+
+    .summary-score-stack .subval {
+      font-family: var(--font-sans);
       font-size: 0.88rem;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      color: #cbd5d0;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .wall-calc {
+      font-family: var(--font-sans);
+      font-size: 0.94rem;
+      font-weight: 700;
       color: #cbd5d0;
       background: rgba(0, 0, 0, 0.28);
       border-radius: 8px;
-      padding: 10px 12px;
-      line-height: 1.55;
+      padding: 10px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .wall-calc-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .wall-calc-prefix {
+      font-family: var(--font-serif);
+      font-size: 0.84rem;
+      letter-spacing: 0.08em;
+      color: var(--text-muted);
+    }
+
+    .wall-overheal-tag {
+      margin-left: auto;
+      font-size: 0.78rem;
+      font-weight: 700;
+      color: var(--gold);
+      letter-spacing: 0.04em;
     }
 
     .btn-primary {
@@ -1309,9 +1488,10 @@
       border: 1px solid rgba(240, 210, 140, 0.4);
       background: linear-gradient(180deg, #b88b32 0%, #8a641c 100%);
       color: #fffdf7;
-      font-family: inherit;
-      font-size: 1.04rem;
+      font-family: var(--font-serif);
+      font-size: 1.02rem;
       font-weight: 800;
+      letter-spacing: 0.12em;
       padding: 12px 22px;
       border-radius: 8px;
       cursor: pointer;
@@ -1492,8 +1672,10 @@
       .dora-slot { min-width: 28px; min-height: 36px; }
       .tile-sm { width: 28px; height: 36px; }
       .tile-sm .tile-glyph-svg { width: 22px; height: 22px; }
-      .btn-hud { font-size: 0.84rem; padding: 8px 12px; }
+      .side-tile-icon { width: 19px; height: 14px; }
+      .btn-hud { font-size: 0.78rem; padding: 8px 11px; }
       .tenpai-indicator { font-size: 1.05rem; padding: 6px 14px; }
+      .summary-score-stack { align-items: flex-start; }
       .wait-preview {
         bottom: var(--hand-clear-bottom, 165px);
         padding: 5px 10px;
@@ -1551,6 +1733,16 @@
   </style>
 </head>
 <body>
+  <svg aria-hidden="true" style="position:absolute;width:0;height:0;overflow:hidden;pointer-events:none;">
+    <defs>
+      <symbol id="icon-vol-on" viewBox="0 0 24 24">
+        <path fill="currentColor" d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z"/>
+      </symbol>
+      <symbol id="icon-vol-off" viewBox="0 0 24 24">
+        <path fill="currentColor" d="M16.5 12c0-1.77-1.02-3.29-2.5-4.03v2.21l2.45 2.45c.03-.2.05-.41.05-.63zm2.5 0c0 .94-.2 1.82-.54 2.64l1.51 1.51C20.63 14.91 21 13.5 21 12c0-4.28-2.99-7.86-7-8.77v2.06c2.89.86 5 3.54 5 6.71zM4.27 3L3 4.27 7.73 9H3v6h4l5 5v-6.73l4.25 4.25c-.67.52-1.42.93-2.25 1.18v2.06c1.38-.31 2.63-.95 3.69-1.81L19.73 21 21 19.73l-9-9L4.27 3zM12 4L9.91 6.09 12 8.18V4z"/>
+      </symbol>
+    </defs>
+  </svg>
   <div class="app-shell is-title" id="appShell">
     <div class="stage-viewport" id="stageViewport"></div>
     <div class="table-vignette"></div>
@@ -1561,13 +1753,12 @@
     <div class="hud-corner top-left">
       <div class="hud-card">
         <div class="hud-metric">
-          <span class="hud-label">局</span>
-          <span class="hud-value gold hud-round-val" id="hudRound">0本場</span>
+          <span class="hud-value gold hud-round-val" id="hudRound">ROUND 0</span>
         </div>
         <div class="hud-divider"></div>
         <div class="hud-metric">
-          <span class="hud-label">スコア</span>
-          <span class="hud-value" id="hudScore">0点</span>
+          <span class="hud-label">SCORE</span>
+          <span class="hud-value" id="hudScore">0</span>
         </div>
       </div>
     </div>
@@ -1577,8 +1768,12 @@
       <div class="hud-card">
         <div class="wall-box" id="wallCard">
           <div class="wall-top">
-            <span class="hud-label">残山</span>
-            <span class="hud-value" id="hudWall">32 / 40</span>
+            <svg class="side-tile-icon" viewBox="0 0 28 20" aria-hidden="true">
+              <rect x="2" y="11" width="24" height="7" rx="2.5" fill="#D87B22"/>
+              <rect x="2" y="2" width="24" height="11" rx="2.5" fill="#EAE5DA" stroke="#C8C0B0" stroke-width="1"/>
+              <line x1="5" y1="4.5" x2="23" y2="4.5" stroke="rgba(255,255,255,0.65)" stroke-width="1.2" stroke-linecap="round"/>
+            </svg>
+            <span class="hud-value" id="hudWall">40 / 48</span>
           </div>
           <div class="wall-meter">
             <div class="wall-meter-fill" id="wallMeterFill"></div>
@@ -1586,7 +1781,7 @@
         </div>
         <div class="hud-divider"></div>
         <div class="hud-metric" style="align-items:center;">
-          <span class="hud-label">ドラ</span>
+          <span class="hud-label">DORA</span>
           <div class="dora-slot" id="hudDoraSlot"></div>
         </div>
       </div>
@@ -1594,7 +1789,7 @@
 
     <!-- Bottom-Left Corner HUD (Tenpai + Auto Controls) -->
     <div class="hud-corner bottom-left">
-      <div class="tenpai-indicator" id="tenpaiIndicator" aria-live="polite">聴牌</div>
+      <div class="tenpai-indicator" id="tenpaiIndicator" aria-live="polite">TENPAI</div>
       <div class="auto-controls" id="autoControls">
         <span class="auto-badge">AUTO</span>
         <button class="btn-hud" id="btnAutoSpeed" type="button" style="padding:5px 10px;font-size:0.82rem;">1x</button>
@@ -1603,27 +1798,25 @@
 
     <!-- Bottom-Right Corner HUD (Menu Button) -->
     <div class="hud-corner bottom-right">
-      <button class="btn-hud btn-menu-trigger" id="btnMenu" type="button">≡ メニュー</button>
+      <button class="btn-hud btn-menu-trigger" id="btnMenu" type="button">&#8801; MENU</button>
     </div>
 
-    <!-- Wait Tile Preview Above Standing Hand -->
+    <!-- Wait Tile Preview Above Standing Hand (Icons Only) -->
     <div class="wait-preview" id="waitPreview" aria-live="polite">
-      <span class="wait-label">待ち：</span>
       <div class="wait-tiles" id="waitTiles"></div>
     </div>
 
-    <!-- Action Popup Placed Between Discard River & Standing Hand -->
+    <!-- Action Popup Placed Between Discard River & Standing Hand (TSUMO / KAN only, no skip) -->
     <div class="action-popup" id="actionPopup">
-      <button class="popup-btn tsumo" id="btnTsumo" type="button">ツモ</button>
-      <button class="popup-btn kan" id="btnKan" type="button">カン</button>
-      <button class="popup-skip" id="btnSkipPopup" type="button">スキップ</button>
+      <button class="popup-btn tsumo" id="btnTsumo" type="button">TSUMO</button>
+      <button class="popup-btn kan" id="btnKan" type="button">KAN</button>
     </div>
 
     <!-- Multi-Kan Choice Picker -->
     <div class="choice-banner" id="choiceBanner">
       <div class="choice-header">
-        <span id="choiceTitle">カンする組を選択</span>
-        <button class="popup-skip" id="btnChoiceCancel" type="button" style="height:36px;min-width:80px;">キャンセル</button>
+        <span id="choiceTitle">SELECT KAN</span>
+        <button class="popup-skip" id="btnChoiceCancel" type="button" style="height:36px;min-width:80px;">CANCEL</button>
       </div>
       <div class="choice-list" id="choiceList"></div>
     </div>
@@ -1631,25 +1824,25 @@
 
   <!-- Seamless Title Overlay (3 Minimal White Lines Over Empty 3D Table) -->
   <div class="title-screen open" id="titleScreen">
-    <nav class="title-menu" aria-label="タイトルメニュー">
+    <nav class="title-menu" aria-label="Title Menu">
       <button class="title-menu-btn" id="btnStartManual" type="button">PLAY</button>
       <button class="title-menu-btn" id="btnStartAuto" type="button">AUTO MODE</button>
       <button class="title-menu-btn" id="btnTitleSetting" type="button">SETTING</button>
     </nav>
   </div>
 
-  <!-- Round 24 Final Phase Entry Banner -->
-  <div class="final-phase-banner" id="finalPhaseBanner" aria-hidden="true">
-    <div class="final-phase-band">
-      <div class="final-phase-title">FINAL PHASE — 24本場</div>
-      <div class="final-phase-sub">最終局面突入</div>
+  <!-- Center Round Start Splash -->
+  <div class="round-splash" id="roundSplash" aria-hidden="true">
+    <div class="round-splash-inner">
+      <div class="round-splash-line"></div>
+      <div class="round-splash-text" id="roundSplashText">ROUND 0</div>
+      <div class="round-splash-line"></div>
     </div>
   </div>
 
-  <!-- 2D Center Popup Dice Overlay -->
+  <!-- 2D Center Popup NKO DICE Overlay -->
   <div class="dice-overlay" id="diceOverlay" aria-hidden="true">
-    <div class="dice-banner-title" id="diceBannerTitle">ドラ抽選ダイス</div>
-    <div class="dice-subtitle" id="diceSubtitle">今局のドラ牌を抽選</div>
+    <div class="dice-banner-title" id="diceBannerTitle">DORA</div>
     <div class="dice-scene">
       <div class="dice-cube" id="diceCube">
         <div class="dice-core-face dice-core-A"></div>
@@ -1666,10 +1859,9 @@
         <div class="dice-face dice-face-F"><svg class="dice-face-svg tile-F" viewBox="0 0 120 120" aria-hidden="true"><use href="#tile-glyph-F"></use></svg></div>
       </div>
     </div>
-    <div class="dice-skip-hint">クリック／タップで即確定</div>
   </div>
 
-  <!-- Cut-in Overlay (Only place with high-impact English yaku callouts) -->
+  <!-- Cut-in Overlay -->
   <div class="cutin-overlay" id="cutinOverlay" aria-hidden="true">
     <div class="cutin-band">
       <div class="cutin-romaji" id="cutinRomaji">OMANKO</div>
@@ -1683,45 +1875,35 @@
       <div class="result-melds" id="clearBonusList"></div>
       <div class="summary-box">
         <div class="summary-item">
-          <div class="label">翻数</div>
-          <div class="val" id="clearTotalHan">0翻</div>
+          <div class="val rank-headline" id="clearTotalHan">0 HAN</div>
         </div>
-        <div class="summary-item">
-          <div class="label">今回の獲得点数</div>
-          <div class="val accent" id="clearPoints">+0点</div>
-        </div>
-        <div class="summary-item">
-          <div class="label">累計スコア</div>
-          <div class="val" id="clearTotalScore">0点</div>
+        <div class="summary-item summary-score-stack">
+          <div class="val accent" id="clearPoints">SCORE +0</div>
+          <div class="subval" id="clearTotalScore">TOTAL 0</div>
         </div>
       </div>
       <div class="wall-calc" id="clearWallCalc"></div>
-      <button class="btn-primary" id="btnNextRound" type="button">次の局へ（1本場）</button>
+      <button class="btn-primary" id="btnNextRound" type="button">NEXT</button>
     </div>
   </div>
 
   <!-- Game Over Modal -->
   <div class="modal-backdrop" id="gameOverModal" role="dialog" aria-modal="true">
     <div class="modal-card">
-      <h2 class="modal-title gameover-title">流局（ゲームオーバー）</h2>
-      <p style="margin:0;color:#cbd5d0;font-size:0.9rem;">山の残り枚数が0枚になりました。</p>
+      <h2 class="modal-title gameover-title">GAME OVER</h2>
       <div class="summary-box">
         <div class="summary-item">
-          <div class="label">最終累計スコア</div>
-          <div class="val accent" id="overTotalScore">0点</div>
+          <div class="label">SCORE</div>
+          <div class="val accent" id="overTotalScore">0</div>
         </div>
         <div class="summary-item">
-          <div class="label">クリア本場数</div>
-          <div class="val" id="overClearedRounds">0本場</div>
-        </div>
-        <div class="summary-item">
-          <div class="label">最高単局スコア</div>
-          <div class="val" id="overBestRound">0点</div>
+          <div class="label">ROUND</div>
+          <div class="val" id="overClearedRounds">0</div>
         </div>
       </div>
       <div class="gameover-actions">
-        <button class="btn-primary retry" id="btnRetry" type="button">最初からリトライ</button>
-        <button class="btn-hud" id="btnOverTitle" type="button" style="padding:12px 20px;font-size:1.0rem;">タイトルに戻る</button>
+        <button class="btn-primary retry" id="btnRetry" type="button">RETRY</button>
+        <button class="btn-hud" id="btnOverTitle" type="button" style="padding:12px 20px;font-size:0.96rem;">BACK TO TITLE</button>
       </div>
     </div>
   </div>
@@ -1730,36 +1912,63 @@
   <div class="modal-backdrop menu-layer" id="menuModal" role="dialog" aria-modal="true">
     <div class="modal-card menu-card" id="menuCard">
       <h2 class="modal-title">
-        <span id="menuModalTitle">メニュー</span>
-        <button class="btn-hud" id="btnMenuClose" type="button" style="padding:6px 12px;font-size:0.86rem;">対局に戻る</button>
+        <span id="menuModalTitle">MENU</span>
+        <button class="btn-hud" id="btnMenuClose" type="button" style="padding:6px 12px;font-size:0.82rem;">RESUME</button>
       </h2>
 
       <div class="menu-section">
-        <div class="menu-row">
-          <span>サウンド全体</span>
-          <button class="btn-hud" id="btnMenuSound" type="button" style="padding:6px 14px;font-size:0.86rem;">音ON</button>
+        <div class="audio-row">
+          <span class="audio-label">MASTER</span>
+          <button class="btn-mute" id="btnMuteMaster" type="button" aria-label="Mute Master">
+            <svg class="icon-on" viewBox="0 0 24 24"><use href="#icon-vol-on"></use></svg>
+            <svg class="icon-off" viewBox="0 0 24 24"><use href="#icon-vol-off"></use></svg>
+          </button>
+          <input class="menu-slider" id="sliderMaster" type="range" min="0" max="100" value="100" aria-label="Master Volume" />
         </div>
-        <div class="menu-row">
-          <span>BGM音量</span>
-          <input class="menu-slider" id="menuBgmSlider" type="range" min="0" max="100" value="42" aria-label="BGM音量" />
+        <div class="audio-row">
+          <span class="audio-label">VOICE</span>
+          <button class="btn-mute" id="btnMuteVoice" type="button" aria-label="Mute Voice">
+            <svg class="icon-on" viewBox="0 0 24 24"><use href="#icon-vol-on"></use></svg>
+            <svg class="icon-off" viewBox="0 0 24 24"><use href="#icon-vol-off"></use></svg>
+          </button>
+          <input class="menu-slider" id="sliderVoice" type="range" min="0" max="100" value="90" aria-label="Voice Volume" />
         </div>
+        <div class="audio-row">
+          <span class="audio-label">SE</span>
+          <button class="btn-mute" id="btnMuteSe" type="button" aria-label="Mute SE">
+            <svg class="icon-on" viewBox="0 0 24 24"><use href="#icon-vol-on"></use></svg>
+            <svg class="icon-off" viewBox="0 0 24 24"><use href="#icon-vol-off"></use></svg>
+          </button>
+          <input class="menu-slider" id="sliderSe" type="range" min="0" max="100" value="85" aria-label="SE Volume" />
+        </div>
+        <div class="audio-row">
+          <span class="audio-label">BGM</span>
+          <button class="btn-mute" id="btnMuteBgm" type="button" aria-label="Mute BGM">
+            <svg class="icon-on" viewBox="0 0 24 24"><use href="#icon-vol-on"></use></svg>
+            <svg class="icon-off" viewBox="0 0 24 24"><use href="#icon-vol-off"></use></svg>
+          </button>
+          <input class="menu-slider" id="sliderBgm" type="range" min="0" max="100" value="42" aria-label="BGM Volume" />
+        </div>
+      </div>
+
+      <div class="menu-section">
         <div class="menu-row">
-          <span>SE・ボイス音量</span>
-          <input class="menu-slider" id="menuSeSlider" type="range" min="0" max="100" value="85" aria-label="SE音量" />
+          <span>DICE ROLL</span>
+          <button class="btn-toggle-fx" id="btnToggleDiceRoll" type="button">ON</button>
         </div>
       </div>
 
       <div class="menu-confirm-box menu-game-only" id="menuConfirmBox">
-        <div id="menuConfirmText" style="font-size:0.92rem;font-weight:700;color:#fbd5d2;">本当に実行しますか？</div>
+        <div id="menuConfirmText" style="font-size:0.9rem;font-weight:700;color:#fbd5d2;">Proceed with this action?</div>
         <div class="menu-confirm-actions">
-          <button class="btn-hud" id="btnMenuConfirmNo" type="button" style="padding:6px 14px;font-size:0.86rem;">キャンセル</button>
-          <button class="btn-primary retry" id="btnMenuConfirmYes" type="button" style="padding:6px 14px;font-size:0.86rem;">実行する</button>
+          <button class="btn-hud" id="btnMenuConfirmNo" type="button" style="padding:6px 14px;font-size:0.82rem;">CANCEL</button>
+          <button class="btn-primary retry" id="btnMenuConfirmYes" type="button" style="padding:6px 14px;font-size:0.82rem;">CONFIRM</button>
         </div>
       </div>
 
       <div class="menu-btn-stack menu-game-only">
-        <button class="menu-action-btn danger" id="btnMenuRestart" type="button">最初からやり直す</button>
-        <button class="menu-action-btn danger" id="btnMenuTitle" type="button">タイトルへ戻る</button>
+        <button class="menu-action-btn danger" id="btnMenuRestart" type="button">RESTART</button>
+        <button class="menu-action-btn danger" id="btnMenuTitle" type="button">BACK TO TITLE</button>
       </div>
     </div>
   </div>

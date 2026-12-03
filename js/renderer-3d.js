@@ -4,7 +4,7 @@
   /**
    * 3D Mahjong Tabletop Renderer (Three.js r149 UMD).
    * - Anti-glare matte tile materials & calibrated lighting so yellow/gold/pale tiles stay razor-sharp.
-   * - Standing hand tiles (~68 deg above table) with hinge-accurate Tsumo Reveal (倒牌) animation.
+   * - Standing hand tiles (~68 deg above table) with hinge-accurate Tsumo Reveal animation.
    * - Strict unified layoutHandTiles() pitch calculation preventing Kan-discard overlap bugs.
    */
 
@@ -611,7 +611,7 @@
     }
 
     /**
-     * Render 2-tier face-down Mahjong Wall (牌山) along the upper side of the felt.
+     * Render 2-tier face-down Mahjong Wall along the upper side of the felt.
      * Depletes tile-by-tile from the right end on each draw.
      */
     _syncWall(wallCount, roundStartWallCount) {

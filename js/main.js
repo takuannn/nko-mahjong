@@ -2,6 +2,7 @@
   "use strict";
 
   const {
+    INITIAL_HAND_SIZE,
     INITIAL_WALL_SIZE,
     BASE_MAX_WALL_SIZE,
     SECRET_START_ROUND,
@@ -27,7 +28,8 @@
     injectTileSvgDefs,
     createTileElement,
     createSanLabelElement,
-    createIsshokuLabelElement
+    createIsshokuLabelElement,
+    createSideTileIconSVG
   } = NS.TileAssets;
 
   const { AudioEngine, AUDIO_FILES } = NS.Audio;
@@ -46,6 +48,29 @@
     F: { rx: 90, ry: 0 }
   };
 
+  const SETTINGS_STORAGE_KEY = "nko_mahjong_settings_v1";
+
+  function loadDiceRollSetting() {
+    try {
+      const raw = window.localStorage && window.localStorage.getItem(SETTINGS_STORAGE_KEY);
+      if (!raw) return true;
+      const parsed = JSON.parse(raw);
+      return typeof parsed.diceRollEnabled === "boolean" ? parsed.diceRollEnabled : true;
+    } catch (_) {
+      return true;
+    }
+  }
+
+  function saveDiceRollSetting(enabled) {
+    try {
+      if (window.localStorage) {
+        window.localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify({ diceRollEnabled: Boolean(enabled) }));
+      }
+    } catch (_) {
+      // Ignore storage errors
+    }
+  }
+
   const state = {
     round: 0,
     clearedRounds: 0,
@@ -62,13 +87,13 @@
     preserveDrawnGap: false,
     previewTileUid: null,
     isRinshan: false,
+    diceRollEnabled: loadDiceRollSetting(),
     phase: "title", // 'title' | 'player' | 'animating' | 'choosing' | 'roundClear' | 'gameOver'
     playMode: "manual", // 'manual' | 'auto'
     autoSpeed: 1,       // 1 | 2
     paused: false,
     runId: 0,           // Monotonic generation token to abort stale async flows on restart/title return
     isTenpai: false,
-    popupDismissed: false,
     pendingConfirmAction: null,
     actions: {
       winEval: null,
@@ -85,7 +110,8 @@
     stageViewport: document.getElementById("stageViewport"),
     pinchOverlay: document.getElementById("pinchOverlay"),
     finalPhaseAura: document.getElementById("finalPhaseAura"),
-    finalPhaseBanner: document.getElementById("finalPhaseBanner"),
+    roundSplash: document.getElementById("roundSplash"),
+    roundSplashText: document.getElementById("roundSplashText"),
     hudRound: document.getElementById("hudRound"),
     hudScore: document.getElementById("hudScore"),
     hudWall: document.getElementById("hudWall"),
@@ -101,7 +127,6 @@
     actionPopup: document.getElementById("actionPopup"),
     btnTsumo: document.getElementById("btnTsumo"),
     btnKan: document.getElementById("btnKan"),
-    btnSkipPopup: document.getElementById("btnSkipPopup"),
     choiceBanner: document.getElementById("choiceBanner"),
     choiceTitle: document.getElementById("choiceTitle"),
     choiceList: document.getElementById("choiceList"),
@@ -112,7 +137,6 @@
     btnTitleSetting: document.getElementById("btnTitleSetting"),
     diceOverlay: document.getElementById("diceOverlay"),
     diceBannerTitle: document.getElementById("diceBannerTitle"),
-    diceSubtitle: document.getElementById("diceSubtitle"),
     diceCube: document.getElementById("diceCube"),
     cutinOverlay: document.getElementById("cutinOverlay"),
     cutinRomaji: document.getElementById("cutinRomaji"),
@@ -128,16 +152,21 @@
     gameOverModal: document.getElementById("gameOverModal"),
     overTotalScore: document.getElementById("overTotalScore"),
     overClearedRounds: document.getElementById("overClearedRounds"),
-    overBestRound: document.getElementById("overBestRound"),
     btnRetry: document.getElementById("btnRetry"),
     btnOverTitle: document.getElementById("btnOverTitle"),
     menuModal: document.getElementById("menuModal"),
     menuCard: document.getElementById("menuCard"),
     menuModalTitle: document.getElementById("menuModalTitle"),
     btnMenuClose: document.getElementById("btnMenuClose"),
-    btnMenuSound: document.getElementById("btnMenuSound"),
-    menuBgmSlider: document.getElementById("menuBgmSlider"),
-    menuSeSlider: document.getElementById("menuSeSlider"),
+    btnMuteMaster: document.getElementById("btnMuteMaster"),
+    sliderMaster: document.getElementById("sliderMaster"),
+    btnMuteVoice: document.getElementById("btnMuteVoice"),
+    sliderVoice: document.getElementById("sliderVoice"),
+    btnMuteSe: document.getElementById("btnMuteSe"),
+    sliderSe: document.getElementById("sliderSe"),
+    btnMuteBgm: document.getElementById("btnMuteBgm"),
+    sliderBgm: document.getElementById("sliderBgm"),
+    btnToggleDiceRoll: document.getElementById("btnToggleDiceRoll"),
     menuConfirmBox: document.getElementById("menuConfirmBox"),
     menuConfirmText: document.getElementById("menuConfirmText"),
     btnMenuConfirmNo: document.getElementById("btnMenuConfirmNo"),
@@ -170,14 +199,26 @@
   }
 
   function renderAudioMenuUI() {
-    dom.btnMenuSound.textContent = SoundFX.soundEnabled ? "音ON" : "ミュート";
-    dom.menuBgmSlider.value = String(Math.round(SoundFX.bgmVolume * 100));
-    dom.menuSeSlider.value = String(Math.round(SoundFX.seVolume * 100));
+    const chMap = [
+      ["master", dom.btnMuteMaster, dom.sliderMaster],
+      ["voice", dom.btnMuteVoice, dom.sliderVoice],
+      ["se", dom.btnMuteSe, dom.sliderSe],
+      ["bgm", dom.btnMuteBgm, dom.sliderBgm]
+    ];
+    for (const [key, btn, slider] of chMap) {
+      const ch = SoundFX.channels[key];
+      if (!ch) continue;
+      btn.classList.toggle("muted", Boolean(ch.muted));
+      btn.setAttribute("aria-pressed", String(Boolean(ch.muted)));
+      slider.value = String(Math.round(ch.volume * 100));
+    }
+    dom.btnToggleDiceRoll.textContent = state.diceRollEnabled ? "ON" : "OFF";
+    dom.btnToggleDiceRoll.classList.toggle("off", !state.diceRollEnabled);
   }
 
   function renderHUD() {
-    dom.hudRound.textContent = `${state.round}本場`;
-    dom.hudScore.textContent = `${state.totalScore.toLocaleString()}点`;
+    dom.hudRound.textContent = `ROUND ${state.round}`;
+    dom.hudScore.textContent = state.totalScore.toLocaleString();
 
     const isFinalPhase = state.round >= SECRET_START_ROUND && state.phase !== "title";
     dom.appShell.classList.toggle("is-title", state.phase === "title");
@@ -185,9 +226,13 @@
     SoundFX.setFinalPhase(isFinalPhase);
 
     const w = state.wall.length;
-    const currentMaxWall = state.maxWallSize;
-    dom.hudWall.textContent = `${w} / ${currentMaxWall}`;
-    dom.wallMeterFill.style.width = `${Math.max(0, Math.min(100, (w / Math.max(1, currentMaxWall)) * 100))}%`;
+    const rawHandCount = state.hand.filter(Boolean).length;
+    const isPreDeal = state.phase === "animating" && state.hand.length === 0 && state.discards.length === 0 && state.melds.length === 0;
+    const handCount = state.phase === "title" ? INITIAL_HAND_SIZE : (isPreDeal ? INITIAL_HAND_SIZE : rawHandCount);
+    const curTotal = state.phase === "title" ? INITIAL_WALL_SIZE + INITIAL_HAND_SIZE : (w + handCount);
+    const maxTotal = state.maxWallSize + INITIAL_HAND_SIZE;
+    dom.hudWall.textContent = `${curTotal} / ${maxTotal}`;
+    dom.wallMeterFill.style.width = `${Math.max(0, Math.min(100, (curTotal / Math.max(1, maxTotal)) * 100))}%`;
 
     dom.wallCard.classList.remove("warn", "critical");
     dom.pinchOverlay.classList.remove("pinch-low", "pinch-last");
@@ -261,7 +306,7 @@
     const canTsumo = canManualAct && state.actions.winEval !== null;
     const canKan = canManualAct && state.actions.kanActions.length > 0;
 
-    if (!canManualAct || state.popupDismissed || (!canTsumo && !canKan)) {
+    if (!canManualAct || (!canTsumo && !canKan)) {
       dom.actionPopup.classList.remove("open");
       dom.btnTsumo.style.display = "none";
       dom.btnKan.style.display = "none";
@@ -332,24 +377,29 @@
     );
   }
 
-  function playFinalPhaseBanner(runId) {
-    return new Promise((resolve) => {
-      if (state.runId !== runId) {
-        resolve();
-        return;
-      }
-      dom.finalPhaseBanner.classList.remove("active");
-      void dom.finalPhaseBanner.offsetWidth;
-      dom.finalPhaseBanner.classList.add("active");
-      window.setTimeout(() => {
-        dom.finalPhaseBanner.classList.remove("active");
-        resolve();
-      }, 1900);
-    });
+  async function playRoundSplash(roundNum, runId) {
+    if (state.runId !== runId) return false;
+    const isHigh = roundNum >= 20;
+    dom.roundSplashText.textContent = `ROUND ${roundNum}`;
+    dom.roundSplash.classList.remove("active", "high-round");
+    if (isHigh) {
+      dom.roundSplash.classList.add("high-round");
+      SoundFX.roundBell();
+    }
+    void dom.roundSplash.offsetWidth;
+    dom.roundSplash.classList.add("active");
+
+    const ok = await waitPausableMs(isHigh ? 1120 : 900, runId);
+    dom.roundSplash.classList.remove("active", "high-round");
+    return ok;
   }
 
   function playNkoDice(mode = "DORA", predeterminedType = null, runId = state.runId) {
     const resultType = predeterminedType || rollNkoDiceType();
+    if (!state.diceRollEnabled) {
+      return Promise.resolve(resultType);
+    }
+
     const target = DICE_TARGET_ROTATIONS[resultType];
     const isAuto = state.playMode === "auto";
     const rollMs = isAuto ? Math.round(920 / state.autoSpeed) : 920;
@@ -364,12 +414,10 @@
       dom.diceOverlay.classList.remove("active", "landed", "mode-dora", "mode-rinshan");
       if (mode === "RINSHAN") {
         dom.diceOverlay.classList.add("mode-rinshan");
-        dom.diceBannerTitle.textContent = "嶺上補充ダイス";
-        dom.diceSubtitle.textContent = "カンによる補充牌を抽選";
+        dom.diceBannerTitle.textContent = "RINSHAN";
       } else {
         dom.diceOverlay.classList.add("mode-dora");
-        dom.diceBannerTitle.textContent = "ドラ抽選ダイス";
-        dom.diceSubtitle.textContent = "今局のドラ牌を抽選";
+        dom.diceBannerTitle.textContent = "DORA";
       }
 
       const startRx = Math.floor(Math.random() * 220) - 110;
@@ -455,7 +503,6 @@
     state.melds = [];
     state.isRinshan = false;
     state.isTenpai = false;
-    state.popupDismissed = false;
     state.preserveDrawnGap = false;
     state.lastDrawnUid = null;
     state.doraType = null;
@@ -466,17 +513,13 @@
     state.wall = deck.wall;
     state.actions = { winEval: null, kanActions: [] };
 
-    // Stage 0: Show empty table + stacked 3D wall before Dora Dice
+    // Stage 0: Show empty table + stacked 3D wall and Round Start Splash
     renderAll(null);
 
-    if (state.round === SECRET_START_ROUND) {
-      await playFinalPhaseBanner(runId);
-      if (state.runId !== runId) return;
-    }
+    if (!(await playRoundSplash(state.round, runId))) return;
+    if (state.runId !== runId) return;
 
-    if (!(await waitPausableMs(200, runId))) return;
-
-    // Step 1: Roll NKO DICE to determine Dora FIRST
+    // Step 1: Roll NKO DICE to determine Dora FIRST (or instant if Dice Roll OFF)
     const doraResult = await playNkoDice("DORA", null, runId);
     if (state.runId !== runId) return;
 
@@ -524,7 +567,7 @@
     dom.gameOverModal.classList.remove("open");
     dom.diceOverlay.classList.remove("active", "landed", "mode-dora", "mode-rinshan");
     dom.cutinOverlay.classList.remove("active", "secret", "yakuman");
-    dom.finalPhaseBanner.classList.remove("active");
+    dom.roundSplash.classList.remove("active", "high-round");
 
     startRound(INITIAL_WALL_SIZE, myRunId);
   }
@@ -554,7 +597,7 @@
     dom.waitPreview.classList.remove("open");
     dom.diceOverlay.classList.remove("active", "landed", "mode-dora", "mode-rinshan");
     dom.cutinOverlay.classList.remove("active", "secret", "yakuman");
-    dom.finalPhaseBanner.classList.remove("active");
+    dom.roundSplash.classList.remove("active", "high-round");
     dom.titleScreen.classList.add("open");
 
     renderAll(null);
@@ -654,7 +697,7 @@
   function openKanChoicePicker() {
     state.phase = "choosing";
     dom.choiceList.innerHTML = "";
-    dom.choiceTitle.textContent = "カンする組を選択";
+    dom.choiceTitle.textContent = "SELECT KAN";
 
     for (const item of state.actions.kanActions) {
       const meld = item.meld;
@@ -670,8 +713,8 @@
 
       const info = document.createElement("div");
       info.className = "choice-info";
-      const suffix = item.kind === "kakan" ? "・5枚強化" : "";
-      const hanDisp = meld.isSecretYakuman ? "役満" : `${meld.han}翻`;
+      const suffix = item.kind === "kakan" ? " UPGRADE" : "";
+      const hanDisp = meld.isSecretYakuman ? "YAKUMAN" : `${meld.han} HAN`;
       info.textContent = `${hanDisp}${suffix}`;
 
       btn.appendChild(preview);
@@ -766,14 +809,6 @@
     const wrap = document.createElement("div");
     wrap.className = "result-row-left";
 
-    if (bonus.kind === "san") {
-      wrap.appendChild(createSanLabelElement(bonus.tiles, "tile-xs"));
-      return wrap;
-    }
-    if (bonus.kind === "isshoku") {
-      wrap.appendChild(createIsshokuLabelElement(bonus.prefixTiles, "tile-xs"));
-      return wrap;
-    }
     if (bonus.kind === "secret_yakuman") {
       const tilesWrap = document.createElement("span");
       tilesWrap.className = "meld-tiles";
@@ -782,13 +817,13 @@
       }
       wrap.appendChild(tilesWrap);
       const lbl = document.createElement("strong");
-      lbl.textContent = "シークレット役満";
+      lbl.textContent = "SECRET YAKUMAN";
       wrap.appendChild(lbl);
       return wrap;
     }
 
     const lbl = document.createElement("strong");
-    lbl.textContent = bonus.label;
+    lbl.textContent = bonus.label || bonus.romaji || "";
     wrap.appendChild(lbl);
     return wrap;
   }
@@ -812,7 +847,7 @@
 
       const kicker = document.createElement("div");
       kicker.className = "osechinko-kicker";
-      kicker.textContent = "シークレット役満 達成";
+      kicker.textContent = "SECRET YAKUMAN";
       showcase.appendChild(kicker);
 
       const title = document.createElement("div");
@@ -830,7 +865,7 @@
       showcase.appendChild(tilesWrap);
       dom.clearMeldList.appendChild(showcase);
 
-      dom.clearTotalHan.textContent = "シークレット役満";
+      dom.clearTotalHan.textContent = "SECRET YAKUMAN";
     } else {
       dom.clearBonusList.style.display = "";
       for (const m of win.allMelds) {
@@ -847,7 +882,7 @@
 
         const right = document.createElement("div");
         right.className = "result-row-right";
-        right.textContent = m.isSecretYakuman ? "役満" : `${m.han}翻`;
+        right.textContent = m.isSecretYakuman ? "YAKUMAN" : `${m.han} HAN`;
 
         row.appendChild(left);
         row.appendChild(right);
@@ -861,7 +896,7 @@
 
         const right = document.createElement("div");
         right.className = "result-row-right";
-        right.textContent = b.hanText || `${b.han}翻`;
+        right.textContent = b.hanText || `${b.han} HAN`;
         row.appendChild(right);
 
         dom.clearBonusList.appendChild(row);
@@ -874,38 +909,50 @@
         left.className = "result-row-left";
         const strong = document.createElement("strong");
         strong.style.color = "var(--gold)";
-        strong.textContent = `オーバーヒールボーナス（超過 ${overheal.overflowTiles}枚）`;
+        strong.textContent = `OVERHEAL (+${overheal.overflowTiles})`;
         left.appendChild(strong);
         const right = document.createElement("div");
         right.className = "result-row-right";
-        right.textContent = `+${overheal.overhealPoints.toLocaleString()}点`;
+        right.textContent = `+${overheal.overhealPoints.toLocaleString()}`;
         ohRow.appendChild(left);
         ohRow.appendChild(right);
         dom.clearBonusList.appendChild(ohRow);
       }
 
-      dom.clearTotalHan.textContent = `${win.totalHan}翻（${win.rankName}）`;
+      dom.clearTotalHan.textContent = win.rankName ? `${win.totalHan} HAN — ${win.rankName}` : `${win.totalHan} HAN`;
     }
 
-    dom.clearPoints.textContent = `+${earnedPoints.toLocaleString()}点`;
-    dom.clearTotalScore.textContent = `${state.totalScore.toLocaleString()}点`;
+    dom.clearPoints.textContent = `SCORE +${earnedPoints.toLocaleString()}`;
+    dom.clearTotalScore.textContent = `TOTAL ${state.totalScore.toLocaleString()}`;
 
-    const nextRound = state.round + 1;
-    const rawSum = remainingWall + win.totalWallBonus;
-    const capNote = rawSum > nextMaxWall ? `（上限${nextMaxWall}枚のため調整）` : "";
-    const notes = [];
+    dom.clearWallCalc.innerHTML = "";
+    const row1 = document.createElement("div");
+    row1.className = "wall-calc-row";
+    row1.appendChild(createSideTileIconSVG("side-tile-icon"));
+    const addSpan = document.createElement("span");
+    addSpan.textContent = `+${win.totalWallBonus}`;
+    row1.appendChild(addSpan);
     if (overheal && overheal.overflowTiles >= 1) {
-      notes.push(`※オーバーヒール：現上限 ${currMaxWall}枚 を ${overheal.overflowTiles}枚 超過 → +${overheal.overhealPoints.toLocaleString()}点獲得！`);
+      const ohSpan = document.createElement("span");
+      ohSpan.className = "wall-overheal-tag";
+      ohSpan.textContent = `OVERHEAL +${overheal.overhealPoints.toLocaleString()}`;
+      row1.appendChild(ohSpan);
     }
-    const bonusSourceLabel = win.hasOsechinko ? "シークレット役満" : win.rankName;
-    dom.clearWallCalc.innerHTML = `
-      次局の山の枚数：残り <strong>${remainingWall}枚</strong> ＋ ${bonusSourceLabel}ボーナス <strong>+${win.totalWallBonus}枚</strong>
-      → <strong>${nextWallCount} / ${nextMaxWall}枚</strong> ${capNote}${notes.length ? "<br />" + notes.join("<br />") : ""}
-    `;
 
-    dom.btnNextRound.textContent = state.playMode === "auto"
-      ? `自動進行中… 次局（${nextRound}本場）`
-      : `次の局へ（${nextRound}本場）`;
+    const row2 = document.createElement("div");
+    row2.className = "wall-calc-row";
+    const totalLbl = document.createElement("span");
+    totalLbl.className = "wall-calc-prefix";
+    totalLbl.textContent = "TOTAL:";
+    row2.appendChild(totalLbl);
+    row2.appendChild(createSideTileIconSVG("side-tile-icon"));
+    const totalCountSpan = document.createElement("span");
+    totalCountSpan.textContent = `×${nextWallCount + INITIAL_HAND_SIZE}`;
+    row2.appendChild(totalCountSpan);
+
+    dom.clearWallCalc.append(row1, row2);
+
+    dom.btnNextRound.textContent = "NEXT";
     dom.roundClearModal.classList.add("open");
 
     if (state.playMode === "auto") {
@@ -929,9 +976,8 @@
     state.isTenpai = false;
     renderHUD();
     SoundFX.gameover();
-    dom.overTotalScore.textContent = `${state.totalScore.toLocaleString()}点`;
-    dom.overClearedRounds.textContent = `${state.clearedRounds}本場`;
-    dom.overBestRound.textContent = `${state.bestRoundScore.toLocaleString()}点`;
+    dom.overTotalScore.textContent = state.totalScore.toLocaleString();
+    dom.overClearedRounds.textContent = String(state.clearedRounds);
     dom.gameOverModal.classList.add("open");
   }
 
@@ -1017,8 +1063,8 @@
     state.pendingConfirmAction = null;
     dom.menuConfirmBox.classList.remove("open");
     dom.menuCard.classList.toggle("title-settings", isTitleMode);
-    dom.menuModalTitle.textContent = isTitleMode ? "設定" : "メニュー";
-    dom.btnMenuClose.textContent = isTitleMode ? "閉じる" : "対局に戻る";
+    dom.menuModalTitle.textContent = isTitleMode ? "SETTING" : "MENU";
+    dom.btnMenuClose.textContent = isTitleMode ? "CLOSE" : "RESUME";
     renderAudioMenuUI();
     dom.menuModal.classList.add("open");
     renderWaitPreview(null);
@@ -1090,12 +1136,6 @@
       }
     });
 
-    dom.btnSkipPopup.addEventListener("click", () => {
-      if (state.phase !== "player" || state.playMode !== "manual") return;
-      state.popupDismissed = true;
-      renderActionPopup();
-    });
-
     dom.btnChoiceCancel.addEventListener("click", () => {
       if (state.phase !== "choosing") return;
       state.phase = "player";
@@ -1118,25 +1158,34 @@
       if (e.target === dom.menuModal) closeMenu();
     });
 
-    dom.btnMenuSound.addEventListener("click", () => {
-      SoundFX.setMuted(SoundFX.soundEnabled);
+    const channelBindings = [
+      ["master", dom.btnMuteMaster, dom.sliderMaster],
+      ["voice", dom.btnMuteVoice, dom.sliderVoice],
+      ["se", dom.btnMuteSe, dom.sliderSe],
+      ["bgm", dom.btnMuteBgm, dom.sliderBgm]
+    ];
+    for (const [key, muteBtn, slider] of channelBindings) {
+      muteBtn.addEventListener("click", () => {
+        SoundFX.setChannelMuted(key, !SoundFX.channels[key].muted);
+        renderAudioMenuUI();
+      });
+      slider.addEventListener("input", (e) => {
+        SoundFX.setChannelVolume(key, Number(e.target.value) / 100);
+      });
+    }
+
+    dom.btnToggleDiceRoll.addEventListener("click", () => {
+      state.diceRollEnabled = !state.diceRollEnabled;
+      saveDiceRollSetting(state.diceRollEnabled);
       renderAudioMenuUI();
     });
 
-    dom.menuBgmSlider.addEventListener("input", (e) => {
-      SoundFX.setBgmVolume(Number(e.target.value) / 100);
-    });
-
-    dom.menuSeSlider.addEventListener("input", (e) => {
-      SoundFX.setSeVolume(Number(e.target.value) / 100);
-    });
-
     dom.btnMenuRestart.addEventListener("click", () => {
-      askMenuConfirm("restart", "0本場から最初からやり直しますか？");
+      askMenuConfirm("restart", "Restart from ROUND 0?");
     });
 
     dom.btnMenuTitle.addEventListener("click", () => {
-      askMenuConfirm("title", "現在の対局を終了してタイトルへ戻りますか？");
+      askMenuConfirm("title", "Return to Title Screen?");
     });
 
     dom.btnMenuConfirmNo.addEventListener("click", () => {

@@ -3,7 +3,7 @@
 
   /**
    * Pure Mahjong-like solo game logic (Final Balance Specification).
-   * - Initial hand 8 + Wall 32, Max cap 40 -> -1 per clear down to floor 16 (24本場 = limit 16).
+   * - Initial hand 8 + Wall 32, Max cap 40 -> -1 per clear down to floor 16 (Round 24 = limit 16).
    * - Recovery curve: +1 / +2 / +4 / +7 / +11 / +16.
    * - Tenho removed; G appears as 1st initial hand tile with 1/64 chance from Round 24+.
    * - Forming 3 valid melds always permits Tsumo (no 1-han binding block).
@@ -113,21 +113,21 @@
 
   function evaluateHanTier(totalHan) {
     if (totalHan >= 13) {
-      return { rankName: "数え役満", points: 36000, wallBonus: 16, isYakuman: true };
+      return { rankName: "YAKUMAN", points: 36000, wallBonus: 16, isYakuman: true };
     }
     if (totalHan >= 11) {
-      return { rankName: "三倍満", points: 24000, wallBonus: 11, isYakuman: false };
+      return { rankName: "SANBAIMAN", points: 24000, wallBonus: 11, isYakuman: false };
     }
     if (totalHan >= 8) {
-      return { rankName: "倍満", points: 16000, wallBonus: 7, isYakuman: false };
+      return { rankName: "BAIMAN", points: 16000, wallBonus: 7, isYakuman: false };
     }
     if (totalHan >= 6) {
-      return { rankName: "跳満", points: 12000, wallBonus: 4, isYakuman: false };
+      return { rankName: "HANEMAN", points: 12000, wallBonus: 4, isYakuman: false };
     }
     if (totalHan >= 4) {
-      return { rankName: "満貫", points: 8000, wallBonus: 2, isYakuman: false };
+      return { rankName: "MANGAN", points: 8000, wallBonus: 2, isYakuman: false };
     }
-    return { rankName: "通常", points: 4000, wallBonus: 1, isYakuman: false };
+    return { rankName: "", points: 4000, wallBonus: 1, isYakuman: false };
   }
 
   function buildShuffledBaseDeck(rng = Math.random) {
@@ -269,16 +269,17 @@
     ) {
       isSan = true;
       sanBase = allMelds[0].id;
-      sanName = `三${sanBase}`;
+      sanName = `SAN-${sanBase}`;
       sanCutinText = `SAN-${sanBase}`;
       sanAudioKey = `san_${sanBase.toLowerCase()}`;
       bonuses.push({
         kind: "san",
         sanBase,
         tiles: allMelds[0].tiles.slice(),
+        label: sanCutinText,
         romaji: sanCutinText,
         han: 6,
-        hanText: "6翻"
+        hanText: "6 HAN"
       });
       nonDoraYakuHan += 6;
     } else {
@@ -299,21 +300,24 @@
         bonuses.push({
           kind: "isshoku",
           prefixTiles,
-          romaji: romajiTag,
+          label: `${romajiTag}-ALL`,
+          romaji: `${romajiTag}-ALL`,
           han: 2,
-          hanText: "2翻"
+          hanText: "2 HAN"
         });
         nonDoraYakuHan += 2;
       }
 
       // Strict Ipeko: 2 identical meld IDs; coexists with Isshoku, excluded by San-xxx
-      const hasIpeko = Object.values(idCounts).some((cnt) => cnt >= 2);
-      if (hasIpeko) {
+      const twinEntry = Object.entries(idCounts).find(([, cnt]) => cnt >= 2);
+      if (twinEntry) {
+        const twinId = twinEntry[0];
         bonuses.push({
           kind: "ipeko",
-          label: "一盃口",
+          twinId,
+          label: `TWIN-${twinId}`,
           han: 1,
-          hanText: "1翻"
+          hanText: "1 HAN"
         });
         nonDoraYakuHan += 1;
       }
@@ -322,9 +326,9 @@
     if (isRinshan) {
       bonuses.push({
         kind: "rinshan",
-        label: "嶺上開花",
+        label: "RINSHAN",
         han: 1,
-        hanText: "1翻"
+        hanText: "1 HAN"
       });
       nonDoraYakuHan += 1;
     }
@@ -332,9 +336,9 @@
     if (remainingWallCount === 0 && !isRinshan) {
       bonuses.push({
         kind: "haitei",
-        label: "海底摸月",
+        label: "HAITEI",
         han: 1,
-        hanText: "1翻"
+        hanText: "1 HAN"
       });
       nonDoraYakuHan += 1;
     }
@@ -342,11 +346,11 @@
     if (doraCount > 0) {
       bonuses.push({
         kind: "dora",
-        label: `ドラ（${doraCount}翻）`,
+        label: "DORA",
         doraType,
         doraCount,
         han: doraCount,
-        hanText: `${doraCount}翻`
+        hanText: `${doraCount} HAN`
       });
     }
 
@@ -362,12 +366,12 @@
       bonuses.push({
         kind: "secret_yakuman",
         tiles: ["F", "G", "C", "D", "E"],
-        label: "シークレット役満",
+        label: "SECRET YAKUMAN",
         romaji: "OSECHINKO",
         han: 0,
-        hanText: "役満"
+        hanText: "YAKUMAN"
       });
-      rankName = "役満";
+      rankName = "YAKUMAN";
       totalPoints = 36000;
       totalWallBonus = OSECHINKO_WALL_BONUS;
       isYakuman = true;
@@ -379,7 +383,7 @@
       isYakuman = tier.isYakuman;
     }
 
-    const isKazoeYakuman = !hasOsechinko && rankName === "数え役満";
+    const isKazoeYakuman = !hasOsechinko && rankName === "YAKUMAN";
 
     return {
       allMelds,

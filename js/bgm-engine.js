@@ -8,18 +8,18 @@
    */
 
   const AUDIO_FILES = {
-    omanko: "./assets/audio/OM.mp3",
-    ochinko: "./assets/audio/OC.mp3",
-    manman: "./assets/audio/MM.mp3",
-    chinchin: "./assets/audio/CC.mp3",
-    omanman: "./assets/audio/OMM.mp3",
-    ochinchin: "./assets/audio/OCC.mp3",
-    osechinko: "./assets/audio/OSC.mp3",
-    san_unko: "./assets/audio/SU.mp3",
-    san_manko: "./assets/audio/SM.mp3",
-    san_chinko: "./assets/audio/SC.mp3",
-    san_unchi: "./assets/audio/SUC.mp3",
-    tsumo: "./assets/audio/tsumo.mp3"
+    omanko: "./assets/audio_tts/OM.mp3",
+    ochinko: "./assets/audio_tts/OC.mp3",
+    manman: "./assets/audio_tts/MM.mp3",
+    chinchin: "./assets/audio_tts/CC.mp3",
+    omanman: "./assets/audio_tts/OMM.mp3",
+    ochinchin: "./assets/audio_tts/OCC.mp3",
+    osechinko: "./assets/audio_tts/OSC.mp3",
+    san_unko: "./assets/audio_tts/SU.mp3",
+    san_manko: "./assets/audio_tts/SM.mp3",
+    san_chinko: "./assets/audio_tts/SC.mp3",
+    san_unchi: "./assets/audio_tts/SUC.mp3",
+    tsumo: "./assets/audio_tts/tsumo.mp3"
   };
 
   function midiToHz(midi) {
@@ -270,14 +270,18 @@
     return extractSeamlessLoopSlice(rendered, preFrames, loopFrames);
   }
 
-  const AUDIO_STORAGE_KEY = "nko_mahjong_audio_v1";
+  const AUDIO_STORAGE_KEY = "nko_mahjong_audio_v2";
+  const LEGACY_AUDIO_STORAGE_KEY = "nko_mahjong_audio_v1";
 
   class AudioEngine {
     constructor() {
       this.ctx = null;
-      this.soundEnabled = true;
-      this.bgmVolume = 0.42;
-      this.seVolume = 0.85;
+      this.channels = {
+        master: { volume: 1.0, muted: false },
+        voice: { volume: 0.90, muted: false },
+        se: { volume: 0.85, muted: false },
+        bgm: { volume: 0.42, muted: false }
+      };
       this.isFinalPhase = false;
 
       this._loadPrefs();
@@ -296,14 +300,38 @@
       this._preloadVoices();
     }
 
+    _clampVol(v) {
+      return Math.max(0, Math.min(1, Number.isFinite(v) ? v : 0));
+    }
+
     _loadPrefs() {
       try {
-        const raw = window.localStorage && window.localStorage.getItem(AUDIO_STORAGE_KEY);
-        if (!raw) return;
-        const parsed = JSON.parse(raw);
-        if (typeof parsed.soundEnabled === "boolean") this.soundEnabled = parsed.soundEnabled;
-        if (typeof parsed.bgmVolume === "number") this.bgmVolume = Math.max(0, Math.min(1, parsed.bgmVolume));
-        if (typeof parsed.seVolume === "number") this.seVolume = Math.max(0, Math.min(1, parsed.seVolume));
+        if (!window.localStorage) return;
+        const raw = window.localStorage.getItem(AUDIO_STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          for (const ch of ["master", "voice", "se", "bgm"]) {
+            if (parsed[ch]) {
+              if (typeof parsed[ch].volume === "number") {
+                this.channels[ch].volume = this._clampVol(parsed[ch].volume);
+              }
+              if (typeof parsed[ch].muted === "boolean") {
+                this.channels[ch].muted = parsed[ch].muted;
+              }
+            }
+          }
+          return;
+        }
+        const legacyRaw = window.localStorage.getItem(LEGACY_AUDIO_STORAGE_KEY);
+        if (legacyRaw) {
+          const leg = JSON.parse(legacyRaw);
+          if (typeof leg.soundEnabled === "boolean") this.channels.master.muted = !leg.soundEnabled;
+          if (typeof leg.bgmVolume === "number") this.channels.bgm.volume = this._clampVol(leg.bgmVolume);
+          if (typeof leg.seVolume === "number") {
+            this.channels.se.volume = this._clampVol(leg.seVolume);
+            this.channels.voice.volume = this._clampVol(leg.seVolume);
+          }
+        }
       } catch (_) {
         // Ignore storage errors
       }
@@ -312,14 +340,54 @@
     _savePrefs() {
       try {
         if (window.localStorage) {
-          window.localStorage.setItem(AUDIO_STORAGE_KEY, JSON.stringify({
-            soundEnabled: this.soundEnabled,
-            bgmVolume: this.bgmVolume,
-            seVolume: this.seVolume
-          }));
+          window.localStorage.setItem(AUDIO_STORAGE_KEY, JSON.stringify(this.channels));
         }
       } catch (_) {
         // Ignore storage errors
+      }
+    }
+
+    getEffectiveMasterGain() {
+      return this.channels.master.muted ? 0 : this.channels.master.volume;
+    }
+
+    getEffectiveBgmGain() {
+      if (this.channels.bgm.muted) return 0;
+      return this.getEffectiveMasterGain() * this.channels.bgm.volume;
+    }
+
+    getEffectiveSeGain() {
+      if (this.channels.se.muted) return 0;
+      return this.getEffectiveMasterGain() * this.channels.se.volume;
+    }
+
+    getEffectiveVoiceGain() {
+      if (this.channels.voice.muted) return 0;
+      return this.getEffectiveMasterGain() * this.channels.voice.volume;
+    }
+
+    _syncBgmGain(rampSec = 0.05) {
+      if (!this.bgmMasterGain || !this.ctx) return;
+      const now = this.ctx.currentTime;
+      this.bgmMasterGain.gain.cancelScheduledValues(now);
+      this.bgmMasterGain.gain.setTargetAtTime(this.getEffectiveBgmGain(), now, rampSec);
+    }
+
+    setChannelMuted(channel, muted) {
+      if (!this.channels[channel]) return;
+      this.channels[channel].muted = Boolean(muted);
+      this._savePrefs();
+      if (channel === "master" || channel === "bgm") {
+        this._syncBgmGain(0.06);
+      }
+    }
+
+    setChannelVolume(channel, vol) {
+      if (!this.channels[channel]) return;
+      this.channels[channel].volume = this._clampVol(Number(vol));
+      this._savePrefs();
+      if (channel === "master" || channel === "bgm") {
+        this._syncBgmGain(0.04);
       }
     }
 
@@ -370,7 +438,7 @@
         }
 
         this.bgmMasterGain = ctx.createGain();
-        this.bgmMasterGain.gain.value = this.soundEnabled ? this.bgmVolume : 0.0001;
+        this.bgmMasterGain.gain.value = Math.max(0.0001, this.getEffectiveBgmGain());
         this.bgmMasterGain.connect(ctx.destination);
 
         this.bgmFilter = ctx.createBiquadFilter();
@@ -423,54 +491,31 @@
       }
     }
 
-    setMuted(muted) {
-      this.soundEnabled = !muted;
-      this._savePrefs();
-      if (this.bgmMasterGain && this.ctx) {
-        const now = this.ctx.currentTime;
-        this.bgmMasterGain.gain.cancelScheduledValues(now);
-        this.bgmMasterGain.gain.setTargetAtTime(this.soundEnabled ? this.bgmVolume : 0.0, now, 0.06);
-      }
-    }
-
-    setBgmVolume(vol) {
-      this.bgmVolume = Math.max(0, Math.min(1, Number(vol)));
-      this._savePrefs();
-      if (this.bgmMasterGain && this.ctx && this.soundEnabled) {
-        const now = this.ctx.currentTime;
-        this.bgmMasterGain.gain.cancelScheduledValues(now);
-        this.bgmMasterGain.gain.setTargetAtTime(this.bgmVolume, now, 0.05);
-      }
-    }
-
-    setSeVolume(vol) {
-      this.seVolume = Math.max(0, Math.min(1, Number(vol)));
-      this._savePrefs();
-    }
-
     _duckBgm(durationMs = 1300) {
-      if (!this.bgmMasterGain || !this.ctx || !this.soundEnabled) return;
+      const target = this.getEffectiveBgmGain();
+      if (!this.bgmMasterGain || !this.ctx || target <= 0.0005) return;
       const now = this.ctx.currentTime;
       this.bgmMasterGain.gain.cancelScheduledValues(now);
-      this.bgmMasterGain.gain.setTargetAtTime(this.bgmVolume * 0.38, now, 0.04);
+      this.bgmMasterGain.gain.setTargetAtTime(target * 0.38, now, 0.04);
       if (this.duckTimer) window.clearTimeout(this.duckTimer);
       this.duckTimer = window.setTimeout(() => {
-        if (this.bgmMasterGain && this.ctx && this.soundEnabled) {
+        if (this.bgmMasterGain && this.ctx) {
           const t = this.ctx.currentTime;
-          this.bgmMasterGain.gain.setTargetAtTime(this.bgmVolume, t, 0.18);
+          this.bgmMasterGain.gain.setTargetAtTime(this.getEffectiveBgmGain(), t, 0.18);
         }
       }, durationMs);
     }
 
-    _tone(freq, duration, type = "triangle", gainVal = 0.14, delay = 0, endFreq = null) {
-      if (!this.soundEnabled || this.seVolume <= 0.001) return;
+    _tone(freq, duration, type = "triangle", gainVal = 0.14, delay = 0, endFreq = null, useVoice = false) {
+      const chGain = useVoice ? this.getEffectiveVoiceGain() : this.getEffectiveSeGain();
+      if (chGain <= 0.001) return;
       try {
         const audio = this._ensureCtx();
         if (!audio) return;
         const now = audio.currentTime + delay;
         const osc = audio.createOscillator();
         const gain = audio.createGain();
-        const scaledGain = Math.max(0.0002, gainVal * this.seVolume);
+        const scaledGain = Math.max(0.0002, gainVal * chGain);
         osc.type = type;
         osc.frequency.setValueAtTime(freq, now);
         if (endFreq !== null) {
@@ -488,13 +533,23 @@
       }
     }
 
+    roundBell() {
+      const seGain = this.getEffectiveSeGain();
+      if (seGain <= 0.001) return;
+      // Low bronze bell + solemn resonance for ROUND 20+ start
+      this._tone(130.81, 0.95, "sine", 0.24, 0.0, 129.5);
+      this._tone(196.0, 0.72, "triangle", 0.12, 0.01, 194.5);
+      this._tone(392.0, 0.48, "sine", 0.06, 0.02, 390.0);
+    }
+
     tileSlap(strength = 1.0, delay = 0) {
-      if (!this.soundEnabled || this.seVolume <= 0.001) return;
+      const seGain = this.getEffectiveSeGain();
+      if (seGain <= 0.001) return;
       try {
         const audio = this._ensureCtx();
         if (!audio) return;
         const t = audio.currentTime + delay;
-        const vol = Math.max(0.05, Math.min(1.5, strength)) * this.seVolume;
+        const vol = Math.max(0.05, Math.min(1.5, strength)) * seGain;
 
         if (!this.noiseCache || this.noiseCache.sampleRate !== audio.sampleRate) {
           this.noiseCache = createNoiseBuffer(audio, 0.06);
@@ -561,7 +616,8 @@
     }
 
     playTsumoVoice() {
-      if (!this.soundEnabled) return;
+      const voiceGain = this.getEffectiveVoiceGain();
+      if (voiceGain <= 0.001) return;
       this._duckBgm(950);
       const src = AUDIO_FILES.tsumo;
       if (!src) {
@@ -575,7 +631,7 @@
           this.voiceCache.tsumo = player;
         }
         player.currentTime = 0;
-        player.volume = this.seVolume;
+        player.volume = voiceGain;
         const p = player.play();
         if (p && typeof p.catch === "function") {
           p.catch(() => this._speakFallback("Tsumo!", false));
@@ -615,9 +671,10 @@
     }
 
     playCutinVoice(audioKey, fallbackText, isHeavy = false) {
-      if (!this.soundEnabled) return;
-      this._duckBgm(1350);
       this._tone(isHeavy ? 90 : 115, 0.3, "sawtooth", 0.14, 0, 42);
+      const voiceGain = this.getEffectiveVoiceGain();
+      if (voiceGain <= 0.001) return;
+      this._duckBgm(1350);
 
       const src = AUDIO_FILES[audioKey];
       if (!src) {
@@ -631,7 +688,7 @@
           this.voiceCache[audioKey] = player;
         }
         player.currentTime = 0;
-        player.volume = this.seVolume;
+        player.volume = voiceGain;
         const p = player.play();
         if (p && typeof p.catch === "function") {
           p.catch(() => this._speakFallback(fallbackText, isHeavy));
@@ -642,6 +699,8 @@
     }
 
     _speakFallback(text, isHeavy) {
+      const voiceGain = this.getEffectiveVoiceGain();
+      if (voiceGain <= 0.001) return;
       try {
         if (window.speechSynthesis) {
           window.speechSynthesis.cancel();
@@ -649,7 +708,7 @@
           utt.lang = "en-US";
           utt.rate = 1.02;
           utt.pitch = 0.78;
-          utt.volume = this.seVolume;
+          utt.volume = voiceGain;
           const voices = window.speechSynthesis.getVoices();
           const usVoice = voices.find((v) => v.lang && v.lang.toLowerCase().startsWith("en-us"));
           if (usVoice) utt.voice = usVoice;
@@ -660,12 +719,12 @@
         // Fall through to Web Audio
       }
       if (isHeavy) {
-        this._tone(110, 0.5, "sawtooth", 0.22, 0, 48);
-        this._tone(783.99, 0.26, "square", 0.14, 0.16);
-        this._tone(1046.5, 0.45, "sawtooth", 0.16, 0.28);
+        this._tone(110, 0.5, "sawtooth", 0.22, 0, 48, true);
+        this._tone(783.99, 0.26, "square", 0.14, 0.16, null, true);
+        this._tone(1046.5, 0.45, "sawtooth", 0.16, 0.28, null, true);
       } else {
-        this._tone(140, 0.3, "sawtooth", 0.18, 0, 55);
-        this._tone(659.25, 0.25, "triangle", 0.14, 0.08);
+        this._tone(140, 0.3, "sawtooth", 0.18, 0, 55, true);
+        this._tone(659.25, 0.25, "triangle", 0.14, 0.08, null, true);
       }
     }
   }

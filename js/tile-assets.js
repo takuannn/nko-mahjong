@@ -164,9 +164,50 @@
 
     const txt = document.createElement("span");
     txt.className = "isshoku-suffix-text";
-    txt.textContent = "一色";
+    txt.textContent = "-ALL";
     wrap.appendChild(txt);
     return wrap;
+  }
+
+  /**
+   * Side-profile Mahjong tile mini SVG icon (ivory body + warm orange back edge).
+   */
+  function createSideTileIconSVG(className = "side-tile-icon") {
+    const svgNS = "http://www.w3.org/2000/svg";
+    const svg = document.createElementNS(svgNS, "svg");
+    svg.setAttribute("class", className);
+    svg.setAttribute("viewBox", "0 0 28 20");
+    svg.setAttribute("aria-hidden", "true");
+
+    const back = document.createElementNS(svgNS, "rect");
+    back.setAttribute("x", "2");
+    back.setAttribute("y", "11");
+    back.setAttribute("width", "24");
+    back.setAttribute("height", "7");
+    back.setAttribute("rx", "2.5");
+    back.setAttribute("fill", "#D87B22");
+
+    const body = document.createElementNS(svgNS, "rect");
+    body.setAttribute("x", "2");
+    body.setAttribute("y", "2");
+    body.setAttribute("width", "24");
+    body.setAttribute("height", "11");
+    body.setAttribute("rx", "2.5");
+    body.setAttribute("fill", "#EAE5DA");
+    body.setAttribute("stroke", "#C8C0B0");
+    body.setAttribute("stroke-width", "1");
+
+    const shine = document.createElementNS(svgNS, "line");
+    shine.setAttribute("x1", "5");
+    shine.setAttribute("y1", "4.5");
+    shine.setAttribute("x2", "23");
+    shine.setAttribute("y2", "4.5");
+    shine.setAttribute("stroke", "rgba(255,255,255,0.65)");
+    shine.setAttribute("stroke-width", "1.2");
+    shine.setAttribute("stroke-linecap", "round");
+
+    svg.append(back, body, shine);
+    return svg;
   }
 
   function drawRoundedRectPath(ctx, x, y, w, h, r) {
@@ -349,6 +390,7 @@
     createTileElement,
     createSanLabelElement,
     createIsshokuLabelElement,
+    createSideTileIconSVG,
     createTileFaceCanvas,
     createTileBumpCanvas,
     createDiceFaceCanvas
