@@ -11,6 +11,7 @@
     createRoundDeck,
     rollNkoDiceType,
     computeNextMaxWall,
+    computeNextTotalTiles,
     computeNextWallCount,
     computeOverhealBonus,
     computeRoundBonus,
@@ -49,21 +50,23 @@
 
   const SETTINGS_STORAGE_KEY = "nko_mahjong_settings_v1";
 
-  function loadDiceRollSetting() {
+  function loadEffectsSetting() {
     try {
       const raw = window.localStorage && window.localStorage.getItem(SETTINGS_STORAGE_KEY);
       if (!raw) return true;
       const parsed = JSON.parse(raw);
-      return typeof parsed.diceRollEnabled === "boolean" ? parsed.diceRollEnabled : true;
+      if (typeof parsed.effectsEnabled === "boolean") return parsed.effectsEnabled;
+      if (typeof parsed.diceRollEnabled === "boolean") return parsed.diceRollEnabled;
+      return true;
     } catch (_) {
       return true;
     }
   }
 
-  function saveDiceRollSetting(enabled) {
+  function saveEffectsSetting(enabled) {
     try {
       if (window.localStorage) {
-        window.localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify({ diceRollEnabled: Boolean(enabled) }));
+        window.localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify({ effectsEnabled: Boolean(enabled) }));
       }
     } catch (_) {
       // Ignore storage errors
@@ -86,7 +89,7 @@
     lastDrawnUid: null,
     preserveDrawnGap: false,
     isRinshan: false,
-    diceRollEnabled: loadDiceRollSetting(),
+    effectsEnabled: loadEffectsSetting(),
     phase: "title", // 'title' | 'player' | 'animating' | 'choosing' | 'roundClear' | 'gameOver'
     playMode: "manual", // 'manual' | 'auto'
     autoSpeed: 1,       // 1 | 2
@@ -138,6 +141,7 @@
     cutinRomaji: document.getElementById("cutinRomaji"),
     roundClearModal: document.getElementById("roundClearModal"),
     roundClearCard: document.querySelector("#roundClearModal .modal-card"),
+    clearRoundLabel: document.getElementById("clearRoundLabel"),
     clearHandStrip: document.getElementById("clearHandStrip"),
     clearMeldList: document.getElementById("clearMeldList"),
     clearBonusList: document.getElementById("clearBonusList"),
@@ -161,7 +165,7 @@
     sliderSe: document.getElementById("sliderSe"),
     btnMuteBgm: document.getElementById("btnMuteBgm"),
     sliderBgm: document.getElementById("sliderBgm"),
-    btnToggleDiceRoll: document.getElementById("btnToggleDiceRoll"),
+    btnToggleEffects: document.getElementById("btnToggleEffects"),
     menuConfirmBox: document.getElementById("menuConfirmBox"),
     menuConfirmText: document.getElementById("menuConfirmText"),
     btnMenuConfirmNo: document.getElementById("btnMenuConfirmNo"),
@@ -206,8 +210,8 @@
       btn.setAttribute("aria-pressed", String(Boolean(ch.muted)));
       slider.value = String(Math.round(ch.volume * 100));
     }
-    dom.btnToggleDiceRoll.textContent = state.diceRollEnabled ? "ON" : "OFF";
-    dom.btnToggleDiceRoll.classList.toggle("off", !state.diceRollEnabled);
+    dom.btnToggleEffects.textContent = state.effectsEnabled ? "ON" : "OFF";
+    dom.btnToggleEffects.classList.toggle("off", !state.effectsEnabled);
   }
 
   function renderHUD() {
@@ -352,7 +356,7 @@
 
   function playNkoDice(mode = "DORA", predeterminedType = null, runId = state.runId) {
     const resultType = predeterminedType || rollNkoDiceType();
-    if (!state.diceRollEnabled) {
+    if (!state.effectsEnabled) {
       return Promise.resolve(resultType);
     }
 
@@ -715,42 +719,42 @@
     state.popupDismissed = false;
     renderAll(null);
 
-    // Stage 1: TSUMO cut-in with high-impact SE right before slamming winning tiles
-    await playCutIn("TSUMO", "tsumo", runId);
-    if (state.runId !== runId) return;
-
-    // Stage 2: Forcefully slam ONLY the rightmost winning tile + hard SE + micro-shake on impact
+    // Stage 1: Trigger TSUMO cut-in simultaneously with slamming the rightmost winning tile
     const onSingleImpact = () => {
       if (state.runId !== runId) return;
       SoundFX.tileSlam(1.25);
       if (renderer) renderer.triggerShake(0.48, 0.16);
     };
-    if (renderer && typeof renderer.playTsumoRevealSingle === "function") {
-      await renderer.playTsumoRevealSingle(onSingleImpact);
-      if (state.runId !== runId) return;
-    }
-
-    if (!(await waitPausableMs(150, runId))) return;
-
-    // Stage 3: Forcefully slam all remaining hand tiles + cascade slam SE + micro-shake on impact
     const onRestImpact = () => {
       if (state.runId !== runId) return;
       SoundFX.tileSlamAll();
       if (renderer) renderer.triggerShake(0.74, 0.22);
     };
-    if (renderer && typeof renderer.playTsumoRevealRest === "function") {
-      await renderer.playTsumoRevealRest(onRestImpact);
-      if (state.runId !== runId) return;
-    } else if (renderer && typeof renderer.playTsumoReveal === "function") {
-      await renderer.playTsumoReveal();
-      if (state.runId !== runId) return;
-    }
 
-    if (!(await waitPausableMs(180, runId))) return;
+    const cutinPromise = playCutIn("TSUMO", "tsumo", runId);
+    const slamPromise = (async () => {
+      if (renderer && typeof renderer.playTsumoRevealSingle === "function") {
+        await renderer.playTsumoRevealSingle(onSingleImpact);
+        if (state.runId !== runId) return;
+      }
+      if (!(await waitPausableMs(180, runId))) return;
+      if (renderer && typeof renderer.playTsumoRevealRest === "function") {
+        await renderer.playTsumoRevealRest(onRestImpact);
+      } else if (renderer && typeof renderer.playTsumoReveal === "function") {
+        await renderer.playTsumoReveal();
+      }
+    })();
+
+    await Promise.all([cutinPromise, slamPromise]);
+    if (state.runId !== runId) return;
+
+    // Extended linger (+0.5s) after full reveal before result / special cut-ins
+    if (!(await waitPausableMs(680, runId))) return;
 
     const remainingWall = state.wall.length;
     const currMaxWall = state.maxWallSize;
     const nextMaxWall = computeNextMaxWall(currMaxWall);
+    const nextTotal = computeNextTotalTiles(remainingWall, win.totalWallBonus, nextMaxWall);
     const nextWallCount = computeNextWallCount(remainingWall, win.totalWallBonus, nextMaxWall);
     const roundBonus = computeRoundBonus(state.round);
     const winScore = win.totalPoints + roundBonus;
@@ -766,7 +770,7 @@
     state.pendingNextMaxWall = nextMaxWall;
     state.pendingNextWallCount = nextWallCount;
 
-    // Stage 4: Special yaku cut-ins play strictly AFTER every tile has finished slamming
+    // Stage 2: Special yaku cut-ins play strictly AFTER reveal linger
     let playedCutin = false;
     if (win.hasOsechinko) {
       await playCutIn("OSECHINKO", "secret", runId);
@@ -790,6 +794,7 @@
     showRoundClearModal({
       win,
       remainingWall,
+      nextTotal,
       nextWallCount,
       nextMaxWall,
       winScore,
@@ -899,12 +904,15 @@
 
   async function showRoundClearModal(resultData, runId) {
     if (state.runId !== runId) return;
-    const { win, remainingWall, nextWallCount, nextMaxWall, winScore, overheal } = resultData;
+    const { win, remainingWall, nextTotal, nextMaxWall, winScore, overheal } = resultData;
 
     state.phase = "roundClear";
     renderHUD();
 
     dom.roundClearCard.classList.toggle("osechinko-clear", Boolean(win.hasOsechinko));
+    if (dom.clearRoundLabel) {
+      dom.clearRoundLabel.textContent = `ROUND ${state.round}`;
+    }
     dom.clearHandStrip.innerHTML = "";
     dom.clearMeldList.innerHTML = "";
     dom.clearBonusList.innerHTML = "";
@@ -970,17 +978,16 @@
       dom.clearTotalHan.textContent = win.rankName ? `${HAN_MARK}${win.totalHan} — ${win.rankName}` : `${HAN_MARK}${win.totalHan}`;
     }
 
-    // Tile recovery single-row box: [side-tile] before (+bonus over ->) after (yellow if capped at next round max)
-    const beforeTotal = remainingWall + INITIAL_HAND_SIZE;
-    const afterTotal = nextWallCount + INITIAL_HAND_SIZE;
-    const reachedCap = (remainingWall + win.totalWallBonus) >= nextMaxWall;
+    // Tile recovery single-row box: [side-tile] remainingWall (+recovery over ->) nextTotal (with MAX tag if capped)
+    const nextMaxTotal = nextMaxWall + INITIAL_HAND_SIZE;
+    const reachedCap = (remainingWall + win.totalWallBonus) >= nextMaxTotal;
 
     dom.clearWallCalc.innerHTML = "";
     dom.clearWallCalc.appendChild(createSideTileIconSVG("side-tile-icon"));
 
     const beforeSpan = document.createElement("span");
     beforeSpan.className = "wall-num-before";
-    beforeSpan.textContent = String(beforeTotal);
+    beforeSpan.textContent = String(remainingWall);
     dom.clearWallCalc.appendChild(beforeSpan);
 
     const arrowWrap = document.createElement("span");
@@ -994,10 +1001,19 @@
     arrowWrap.append(plusSpan, arrowSpan);
     dom.clearWallCalc.appendChild(arrowWrap);
 
+    const afterWrap = document.createElement("span");
+    afterWrap.className = "wall-after-wrap";
+    if (reachedCap) {
+      const maxTag = document.createElement("span");
+      maxTag.className = "wall-max-tag";
+      maxTag.textContent = "MAX";
+      afterWrap.appendChild(maxTag);
+    }
     const afterSpan = document.createElement("span");
     afterSpan.className = reachedCap ? "wall-num-after at-cap" : "wall-num-after";
-    afterSpan.textContent = String(afterTotal);
-    dom.clearWallCalc.appendChild(afterSpan);
+    afterSpan.textContent = String(nextTotal);
+    afterWrap.appendChild(afterSpan);
+    dom.clearWallCalc.appendChild(afterWrap);
 
     // Score box placed below tile recovery box (all white, no pt suffix)
     dom.clearScoreBox.innerHTML = "";
@@ -1009,78 +1025,90 @@
 
     dom.btnNextRound.textContent = "NEXT";
 
-    // Prepare sequential reveal state & click-to-skip handler
     const seqBlocks = [...yakuElements, dom.clearRankBox, dom.clearWallCalc, dom.clearScoreBox, dom.btnNextRound];
-    for (const el of seqBlocks) {
-      el.classList.add("seq-hidden");
-      el.classList.remove("seq-visible");
-    }
-    dom.btnNextRound.disabled = true;
 
-    let revealDone = false;
-    let skipped = false;
-
-    const revealAllImmediate = () => {
+    if (!state.effectsEnabled) {
+      // EFFECTS OFF: display all result blocks immediately without sequential animation or step SEs
       for (const el of seqBlocks) {
+        el.classList.remove("seq-hidden");
         el.classList.add("seq-visible");
       }
       dom.btnNextRound.disabled = false;
-    };
+      dom.roundClearModal.classList.add("open");
+    } else {
+      // EFFECTS ON: automatic sequential reveal with ascending SEs (+ optional tap-to-skip)
+      for (const el of seqBlocks) {
+        el.classList.add("seq-hidden");
+        el.classList.remove("seq-visible");
+      }
+      dom.btnNextRound.disabled = true;
 
-    const onModalSkipClick = (e) => {
-      if (state.runId !== runId || state.phase !== "roundClear") {
+      let revealDone = false;
+      let skipped = false;
+
+      const revealAllImmediate = () => {
+        for (const el of seqBlocks) {
+          el.classList.add("seq-visible");
+        }
+        dom.btnNextRound.disabled = false;
+      };
+
+      const onModalSkipClick = (e) => {
+        if (state.runId !== runId || state.phase !== "roundClear") {
+          dom.roundClearModal.removeEventListener("click", onModalSkipClick, true);
+          return;
+        }
+        if (revealDone) return;
+        e.preventDefault();
+        e.stopPropagation();
+        skipped = true;
+        revealDone = true;
+        revealAllImmediate();
         dom.roundClearModal.removeEventListener("click", onModalSkipClick, true);
+      };
+      dom.roundClearModal.addEventListener("click", onModalSkipClick, true);
+
+      dom.roundClearModal.classList.add("open");
+
+      // 1) Auto-reveal yaku rows top-to-bottom (~0.24s step)
+      for (let i = 0; i < yakuElements.length; i++) {
+        if (skipped || state.runId !== runId) break;
+        if (!(await waitPausableMs(240, runId))) break;
+        if (skipped || state.runId !== runId) break;
+        yakuElements[i].classList.add("seq-visible");
+        SoundFX.resultStep(i);
+      }
+
+      // 2) Reveal Han / Rank box (~0.25s later)
+      if (!skipped && state.runId === runId) {
+        if (await waitPausableMs(250, runId)) {
+          if (!skipped && state.runId === runId) {
+            dom.clearRankBox.classList.add("seq-visible");
+            SoundFX.resultRank();
+          }
+        }
+      }
+
+      // 3) Reveal Tile Recovery + Score Box + enable NEXT (~0.28s later)
+      if (!skipped && state.runId === runId) {
+        if (await waitPausableMs(280, runId)) {
+          if (!skipped && state.runId === runId) {
+            dom.clearWallCalc.classList.add("seq-visible");
+            dom.clearScoreBox.classList.add("seq-visible");
+            dom.btnNextRound.classList.add("seq-visible");
+            dom.btnNextRound.disabled = false;
+            SoundFX.resultComplete();
+          }
+        }
+      }
+
+      revealDone = true;
+      dom.roundClearModal.removeEventListener("click", onModalSkipClick, true);
+      if (state.runId === runId && state.phase === "roundClear") {
+        revealAllImmediate();
+      } else {
         return;
       }
-      if (revealDone) return;
-      e.preventDefault();
-      e.stopPropagation();
-      skipped = true;
-      revealDone = true;
-      revealAllImmediate();
-      dom.roundClearModal.removeEventListener("click", onModalSkipClick, true);
-    };
-    dom.roundClearModal.addEventListener("click", onModalSkipClick, true);
-
-    dom.roundClearModal.classList.add("open");
-
-    // 1) Reveal yaku rows sequentially top-to-bottom
-    for (const rowEl of yakuElements) {
-      if (skipped || state.runId !== runId) break;
-      if (!(await waitPausableMs(160, runId))) break;
-      if (skipped || state.runId !== runId) break;
-      rowEl.classList.add("seq-visible");
-      SoundFX.resultTick(false);
-    }
-
-    // 2) Reveal Han / Rank box
-    if (!skipped && state.runId === runId) {
-      if (await waitPausableMs(200, runId)) {
-        if (!skipped && state.runId === runId) {
-          dom.clearRankBox.classList.add("seq-visible");
-          SoundFX.resultTick(true);
-        }
-      }
-    }
-
-    // 3) Reveal Tile Recovery + Score Box + enable NEXT
-    if (!skipped && state.runId === runId) {
-      if (await waitPausableMs(220, runId)) {
-        if (!skipped && state.runId === runId) {
-          dom.clearWallCalc.classList.add("seq-visible");
-          dom.clearScoreBox.classList.add("seq-visible");
-          dom.btnNextRound.classList.add("seq-visible");
-          dom.btnNextRound.disabled = false;
-        }
-      }
-    }
-
-    revealDone = true;
-    dom.roundClearModal.removeEventListener("click", onModalSkipClick, true);
-    if (state.runId === runId && state.phase === "roundClear") {
-      revealAllImmediate();
-    } else {
-      return;
     }
 
     if (state.playMode === "auto") {
@@ -1132,6 +1160,7 @@
       state.lastDrawnUid = null;
       state.actions = { winEval: null, kanActions: [] };
       renderAll(null);
+      if (!(await waitPausableMs(1000, runId))) return;
       showGameOverModal();
       return;
     }
@@ -1298,9 +1327,9 @@
       });
     }
 
-    dom.btnToggleDiceRoll.addEventListener("click", () => {
-      state.diceRollEnabled = !state.diceRollEnabled;
-      saveDiceRollSetting(state.diceRollEnabled);
+    dom.btnToggleEffects.addEventListener("click", () => {
+      state.effectsEnabled = !state.effectsEnabled;
+      saveEffectsSetting(state.effectsEnabled);
       renderAudioMenuUI();
     });
 

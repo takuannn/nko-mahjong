@@ -4,7 +4,7 @@
   /**
    * Pure Mahjong-like solo game logic (Final Balance Specification).
    * - Initial hand 8 + Wall 28 (Total 36), Max cap 28 wall / 36 total -> -1 per clear down to floor 20 wall / 28 total.
-   * - Recovery curve: +1 / +2 / +4 / +7 / +11 / +16.
+   * - Recovery curve (added to remaining wall): +9 / +10 / +12 / +15 / +19 / +24.
    * - Tenho removed; G appears as 1st initial hand tile with 1/64 chance from Round 20+.
    * - Forming 3 valid melds always permits Tsumo (no 1-han binding block).
    */
@@ -72,7 +72,7 @@
   const OVERHEAL_POINTS_PER_TILE = 1000;
   const SECRET_START_ROUND = 20;
   const SECRET_TILE_PROB = 1 / 64;
-  const OSECHINKO_WALL_BONUS = 16;
+  const OSECHINKO_WALL_BONUS = 24;
 
   let nextUid = 1;
 
@@ -114,21 +114,21 @@
 
   function evaluateHanTier(totalHan) {
     if (totalHan >= 13) {
-      return { rankName: "YAKUMAN", points: 36000, wallBonus: 16, isYakuman: true };
+      return { rankName: "YAKUMAN", points: 36000, wallBonus: 24, isYakuman: true };
     }
     if (totalHan >= 11) {
-      return { rankName: "SANBAIMAN", points: 24000, wallBonus: 11, isYakuman: false };
+      return { rankName: "SANBAIMAN", points: 24000, wallBonus: 19, isYakuman: false };
     }
     if (totalHan >= 8) {
-      return { rankName: "BAIMAN", points: 16000, wallBonus: 7, isYakuman: false };
+      return { rankName: "BAIMAN", points: 16000, wallBonus: 15, isYakuman: false };
     }
     if (totalHan >= 6) {
-      return { rankName: "HANEMAN", points: 12000, wallBonus: 4, isYakuman: false };
+      return { rankName: "HANEMAN", points: 12000, wallBonus: 12, isYakuman: false };
     }
     if (totalHan >= 4) {
-      return { rankName: "MANGAN", points: 8000, wallBonus: 2, isYakuman: false };
+      return { rankName: "MANGAN", points: 8000, wallBonus: 10, isYakuman: false };
     }
-    return { rankName: "", points: 4000, wallBonus: 1, isYakuman: false };
+    return { rankName: "", points: 4000, wallBonus: 9, isYakuman: false };
   }
 
   function buildShuffledBaseDeck(rng = Math.random) {
@@ -171,21 +171,32 @@
   }
 
   /**
-   * Unconditionally decrease max wall by 1 per clear down to MIN_MAX_WALL_SIZE (16).
+   * Unconditionally decrease max wall by 1 per clear down to MIN_MAX_WALL_SIZE (20).
    */
   function computeNextMaxWall(currentMaxWall) {
     return Math.max(MIN_MAX_WALL_SIZE, currentMaxWall - 1);
   }
 
-  function computeNextWallCount(remainingWall, totalWallBonus, nextMaxWall) {
-    return Math.min(nextMaxWall, remainingWall + totalWallBonus);
+  /**
+   * Unified total-tile recovery from remaining wall:
+   * rawNextTotal = remainingWall + recoveryTiles, clamped to nextMaxWall + INITIAL_HAND_SIZE.
+   */
+  function computeNextTotalTiles(remainingWall, recoveryTiles, nextMaxWall) {
+    const nextMaxTotal = nextMaxWall + INITIAL_HAND_SIZE;
+    return Math.min(nextMaxTotal, remainingWall + recoveryTiles);
+  }
+
+  function computeNextWallCount(remainingWall, recoveryTiles, nextMaxWall) {
+    const nextTotal = computeNextTotalTiles(remainingWall, recoveryTiles, nextMaxWall);
+    return Math.max(1, nextTotal - INITIAL_HAND_SIZE);
   }
 
   /**
-   * Overflow bonus (+1,000 per tile) when recovered wall exceeds next round's cap (`nextMaxWall`).
+   * Overflow bonus (+1,000 per tile) when remainingWall + recoveryTiles exceeds next round's total cap.
    */
-  function computeOverhealBonus(remainingWall, totalWallBonus, nextMaxWall) {
-    const overflowTiles = Math.max(0, (remainingWall + totalWallBonus) - nextMaxWall);
+  function computeOverhealBonus(remainingWall, recoveryTiles, nextMaxWall) {
+    const nextMaxTotal = nextMaxWall + INITIAL_HAND_SIZE;
+    const overflowTiles = Math.max(0, (remainingWall + recoveryTiles) - nextMaxTotal);
     return {
       overflowTiles,
       overhealPoints: overflowTiles * OVERHEAL_POINTS_PER_TILE
@@ -584,6 +595,7 @@
     rollNkoDiceType,
     drawRandomTileOutsideWall,
     computeNextMaxWall,
+    computeNextTotalTiles,
     computeNextWallCount,
     computeOverhealBonus,
     computeRoundBonus,

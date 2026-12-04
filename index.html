@@ -452,7 +452,7 @@
       padding: 10px 18px;
     }
 
-    /* Action Popup Positioned Cleanly Above Standing Hand via 3D-Projected Anchor */
+    /* Action Popup Positioned Cleanly Above Standing Hand via 3D-Projected Anchor (Buttons Only) */
     .action-popup {
       position: fixed;
       left: var(--action-anchor-x, 50%);
@@ -462,12 +462,13 @@
       z-index: 45;
       display: none;
       align-items: center;
-      padding: 10px 14px;
-      border-radius: 11px;
-      background: rgba(7, 13, 11, 0.88);
-      border: 1px solid rgba(212, 175, 87, 0.44);
-      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.7);
-      backdrop-filter: blur(7px);
+      padding: 0;
+      border-radius: 0;
+      background: transparent;
+      border: none;
+      box-shadow: none;
+      backdrop-filter: none;
+      -webkit-backdrop-filter: none;
     }
 
     .action-popup.open {
@@ -506,6 +507,7 @@
       font-weight: 900;
       letter-spacing: 0.1em;
       color: #fff;
+      box-shadow: 0 8px 22px rgba(0, 0, 0, 0.65);
     }
 
     .popup-btn:hover {
@@ -1498,6 +1500,17 @@
       color: var(--gold-bright);
     }
 
+    .clear-round-header {
+      font-family: var(--font-serif);
+      font-size: 0.96rem;
+      font-weight: 800;
+      letter-spacing: 0.14em;
+      color: #ffffff;
+      text-align: left;
+      line-height: 1.1;
+      margin-bottom: -4px;
+    }
+
     .result-rank-box {
       background: rgba(212, 175, 87, 0.08);
       border: 1px solid rgba(212, 175, 87, 0.34);
@@ -1514,7 +1527,7 @@
       background: rgba(0, 0, 0, 0.28);
       border: 1px solid rgba(255, 255, 255, 0.08);
       border-radius: 10px;
-      padding: 12px 16px;
+      padding: 18px 16px 12px;
       display: flex;
       flex-direction: row;
       align-items: center;
@@ -1529,6 +1542,28 @@
       font-weight: 800;
       color: var(--text-main);
       line-height: 1.1;
+    }
+
+    .wall-after-wrap {
+      position: relative;
+      display: inline-flex;
+      align-items: baseline;
+      justify-content: center;
+    }
+
+    .wall-max-tag {
+      position: absolute;
+      bottom: 100%;
+      left: 50%;
+      transform: translateX(-50%);
+      font-family: var(--font-sans);
+      font-size: 0.68rem;
+      font-weight: 900;
+      letter-spacing: 0.1em;
+      line-height: 1;
+      color: #f2cf72;
+      margin-bottom: 2px;
+      white-space: nowrap;
     }
 
     .wall-num-after.at-cap {
@@ -1832,7 +1867,7 @@
       .side-tile-icon { width: 19px; height: 14px; }
       .btn-hud { font-size: 0.78rem; padding: 8px 11px; }
       .action-popup {
-        padding: 8px 10px;
+        padding: 0;
       }
       .action-popup.open {
         grid-auto-columns: minmax(84px, 1fr);
@@ -1876,7 +1911,7 @@
       .title-logo { font-size: clamp(2rem, 6vw, 2.8rem); margin-bottom: 14px; }
       .title-menu { gap: 10px; }
       .title-menu-btn { font-size: 1.15rem; padding: 4px 20px; }
-      .action-popup { padding: 6px 9px; }
+      .action-popup { padding: 0; }
       .action-popup.open { grid-auto-columns: minmax(76px, 1fr); gap: 7px; }
       .popup-btn, .popup-skip { height: 38px; min-width: 76px; padding: 0 12px; font-size: 0.86rem; }
     }
@@ -2017,6 +2052,7 @@
   <!-- Round Clear Modal -->
   <div class="modal-backdrop" id="roundClearModal" role="dialog" aria-modal="true">
     <div class="modal-card">
+      <div class="clear-round-header" id="clearRoundLabel">ROUND 0</div>
       <div class="clear-hand-strip" id="clearHandStrip"></div>
       <div class="result-melds" id="clearMeldList"></div>
       <div class="result-melds" id="clearBonusList"></div>
@@ -2087,8 +2123,8 @@
 
       <div class="menu-section">
         <div class="menu-row">
-          <span>DICE ROLL</span>
-          <button class="btn-toggle-fx" id="btnToggleDiceRoll" type="button">ON</button>
+          <span>EFFECTS</span>
+          <button class="btn-toggle-fx" id="btnToggleEffects" type="button">ON</button>
         </div>
       </div>
 

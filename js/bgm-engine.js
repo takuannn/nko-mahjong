@@ -884,15 +884,36 @@
     }
 
     /**
-     * Subtle crisp UI tick for sequential yaku / rank reveal in the result modal.
+     * Ascending crisp step tone for each revealed yaku row in the result modal.
      */
+    resultStep(stepIndex = 0) {
+      const freq = 580 * Math.pow(1.075, Math.min(Math.max(0, stepIndex), 8));
+      this._tone(freq, 0.065, "triangle", 0.075, 0);
+      this._tone(freq * 1.5, 0.05, "sine", 0.035, 0.01);
+    }
+
+    /**
+     * Deeper confirmation chord when the total han / rank box reveals.
+     */
+    resultRank() {
+      this._tone(440, 0.16, "triangle", 0.11, 0);
+      this._tone(659.25, 0.18, "triangle", 0.10, 0.015);
+      this._tone(880, 0.24, "sine", 0.09, 0.03);
+    }
+
+    /**
+     * Crisp completion chime when tile recovery, score box, and NEXT reveal.
+     */
+    resultComplete() {
+      this._tone(783.99, 0.12, "triangle", 0.085, 0);
+      this._tone(1046.5, 0.22, "sine", 0.09, 0.04);
+    }
+
     resultTick(accent = false) {
-      if (!this._ensureReady()) return;
       if (accent) {
-        this._tone(880, 0.09, "triangle", 0.085, 0);
-        this._tone(1318.5, 0.10, "sine", 0.055, 0.015);
+        this.resultRank();
       } else {
-        this._tone(680, 0.055, "triangle", 0.06, 0);
+        this.resultStep(0);
       }
     }
 
