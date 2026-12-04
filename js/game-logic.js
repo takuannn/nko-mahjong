@@ -3,7 +3,7 @@
 
   /**
    * Pure Mahjong-like solo game logic (Final Balance Specification).
-   * - Initial hand 8 + Wall 28 (Total 36), Max cap 28 wall / 36 total -> -1 per clear down to floor 20 wall / 28 total.
+   * - Initial hand 8 + Wall 12 (Total 20), Max cap 32 wall / 40 total -> -1 per clear down to floor 12 wall / 20 total at Round 20.
    * - Recovery curve (added to remaining wall): +9 / +10 / +12 / +15 / +19 / +24.
    * - Tenho removed; G appears as 1st initial hand tile with 1/64 chance from Round 20+.
    * - Forming 3 valid melds always permits Tsumo (no 1-han binding block).
@@ -64,9 +64,9 @@
   const SAN_ALLOWED_GROUPS = new Set(["UNKO", "MANKO", "CHINKO", "UNCHI"]);
 
   const INITIAL_HAND_SIZE = 8;
-  const INITIAL_WALL_SIZE = 28;
-  const BASE_MAX_WALL_SIZE = 28;
-  const MIN_MAX_WALL_SIZE = 20;
+  const INITIAL_WALL_SIZE = 12;
+  const BASE_MAX_WALL_SIZE = 32;
+  const MIN_MAX_WALL_SIZE = 12;
   const MAX_MELDS = 3;
   const ROUND_BONUS_PER_ROUND = 300;
   const OVERHEAL_POINTS_PER_TILE = 1000;
@@ -171,7 +171,7 @@
   }
 
   /**
-   * Unconditionally decrease max wall by 1 per clear down to MIN_MAX_WALL_SIZE (20).
+   * Unconditionally decrease max wall by 1 per clear down to MIN_MAX_WALL_SIZE (12).
    */
   function computeNextMaxWall(currentMaxWall) {
     return Math.max(MIN_MAX_WALL_SIZE, currentMaxWall - 1);
