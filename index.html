@@ -185,6 +185,32 @@
       white-space: nowrap;
     }
 
+    .round-splash-tiles {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 9px;
+      font-family: var(--font-sans);
+      font-size: clamp(1.1rem, 3.2vw, 1.45rem);
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      color: rgba(255, 255, 255, 0.9);
+      text-shadow: 0 3px 14px rgba(0, 0, 0, 0.92);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .round-splash.high-round .round-splash-tiles {
+      color: #E8C56E;
+      text-shadow:
+        0 0 14px rgba(124, 58, 178, 0.65),
+        0 3px 14px rgba(0, 0, 0, 0.95);
+    }
+
+    .round-splash-tiles .side-tile-icon {
+      width: 26px;
+      height: 19px;
+    }
+
     .round-splash.high-round .round-splash-text {
       color: #E8C56E;
       text-shadow:
@@ -367,34 +393,6 @@
       min-height: 54px;
     }
 
-    /* Quiet Serious Tenpai Indicator Over Lower-Left Tabletop */
-    .tenpai-indicator {
-      position: fixed;
-      left: max(18px, 4vw);
-      bottom: calc(var(--hand-clear-bottom, 220px) + 22px);
-      z-index: 42;
-      pointer-events: none;
-      opacity: 0;
-      transform: translateY(5px);
-      transition: opacity 0.38s ease, transform 0.38s ease;
-      padding: 8px 20px;
-      border-radius: 7px;
-      background: rgba(14, 11, 9, 0.84);
-      border: 1px solid rgba(212, 175, 87, 0.56);
-      font-family: var(--font-serif);
-      font-size: 1.12rem;
-      font-weight: 700;
-      letter-spacing: 0.22em;
-      text-indent: 0.22em;
-      color: #e8cf8c;
-      box-shadow: 0 4px 18px rgba(0, 0, 0, 0.68);
-    }
-
-    .tenpai-indicator.active {
-      opacity: 1;
-      transform: translateY(0);
-    }
-
     /* Auto Mode HUD Badge + Speed Toggle */
     .auto-controls {
       pointer-events: auto;
@@ -454,12 +452,13 @@
       padding: 10px 18px;
     }
 
-    /* Action Popup Positioned Cleanly Above Standing Hand */
+    /* Action Popup Positioned Cleanly Above Standing Hand via 3D-Projected Anchor */
     .action-popup {
       position: fixed;
-      left: 50%;
-      bottom: calc(var(--hand-clear-bottom, 220px) + 12px);
-      transform: translateX(-50%);
+      left: var(--action-anchor-x, 50%);
+      top: var(--action-anchor-y, 65%);
+      bottom: auto;
+      transform: translate(-50%, -100%);
       z-index: 45;
       display: none;
       align-items: center;
@@ -480,8 +479,8 @@
     }
 
     @keyframes popup-rise {
-      from { opacity: 0; transform: translate(-50%, 6px); }
-      to { opacity: 1; transform: translate(-50%, 0); }
+      from { opacity: 0; transform: translate(-50%, calc(-100% + 6px)); }
+      to { opacity: 1; transform: translate(-50%, -100%); }
     }
 
     .popup-btn,
@@ -541,9 +540,10 @@
     /* Kan / Kakan Choice Picker (Also Placed Above Hand) */
     .choice-banner {
       position: fixed;
-      left: 50%;
-      bottom: calc(var(--hand-clear-bottom, 220px) + 12px);
-      transform: translateX(-50%);
+      left: var(--action-anchor-x, 50%);
+      top: var(--action-anchor-y, 65%);
+      bottom: auto;
+      transform: translate(-50%, -100%);
       z-index: 48;
       display: none;
       flex-direction: column;
@@ -611,8 +611,8 @@
       align-items: center;
       justify-content: center;
       border-radius: 6px;
-      background: linear-gradient(178deg, #E8E2D6 0%, #DBD3C3 100%);
-      border: 1px solid #BEB5A3;
+      background: linear-gradient(178deg, #FAF8F3 0%, #EFECE3 100%);
+      border: 1px solid #CFC9BC;
       box-shadow:
         0 3px 0 #C96E1E,
         0 5px 9px rgba(0, 0, 0, 0.45);
@@ -684,13 +684,14 @@
       72%, 100% { left: 135%; opacity: 0; }
     }
 
-    /* Dora Tile Highlight: Luminous Pearl-White Base + Delicate Pearl Shimmer + White Highlight Frame */
+    /* Dora Tile Highlight: Subtle Pale Crimson Aura on Warm White Base */
     .tile.dora-tile {
-      background: linear-gradient(178deg, #FAF8F3 0%, #EFECE3 100%);
-      border-color: rgba(255, 255, 255, 0.86);
+      background: linear-gradient(178deg, #FBF2F1 0%, #F1DFDC 100%);
+      border-color: rgba(212, 76, 80, 0.66);
       box-shadow:
         0 3px 0 #C96E1E,
-        0 0 8px rgba(255, 252, 240, 0.42),
+        0 0 11px rgba(208, 48, 54, 0.44),
+        inset 0 0 8px rgba(208, 48, 54, 0.16),
         0 5px 9px rgba(0, 0, 0, 0.45);
       overflow: hidden;
     }
@@ -701,11 +702,11 @@
       inset: 0;
       border-radius: inherit;
       background: linear-gradient(
-        125deg,
-        transparent 18%,
-        rgba(255, 255, 255, 0.48) 46%,
-        rgba(255, 255, 255, 0.14) 60%,
-        transparent 82%
+        130deg,
+        transparent 16%,
+        rgba(220, 62, 68, 0.15) 48%,
+        rgba(220, 62, 68, 0.05) 64%,
+        transparent 84%
       );
       pointer-events: none;
       z-index: 1;
@@ -721,7 +722,8 @@
     .tile.dora-tile.rinshan-tile {
       box-shadow:
         0 3px 0 #6FA8BA,
-        0 0 8px rgba(255, 252, 240, 0.42),
+        0 0 11px rgba(208, 48, 54, 0.44),
+        inset 0 0 8px rgba(208, 48, 54, 0.16),
         0 5px 9px rgba(0, 0, 0, 0.45);
     }
 
@@ -744,7 +746,7 @@
     }
 
     .tile-xs.dora-tile {
-      box-shadow: 0 2px 0 #C96E1E, 0 0 6px rgba(255, 252, 240, 0.36), 0 2px 4px rgba(0, 0, 0, 0.36);
+      box-shadow: 0 2px 0 #C96E1E, 0 0 9px rgba(208, 48, 54, 0.40), inset 0 0 6px rgba(208, 48, 54, 0.14), 0 2px 4px rgba(0, 0, 0, 0.36);
     }
 
     .tile-xs.rinshan-tile {
@@ -752,7 +754,7 @@
     }
 
     .tile-xs.dora-tile.rinshan-tile {
-      box-shadow: 0 2px 0 #6FA8BA, 0 0 6px rgba(255, 252, 240, 0.36), 0 2px 4px rgba(0, 0, 0, 0.36);
+      box-shadow: 0 2px 0 #6FA8BA, 0 0 9px rgba(208, 48, 54, 0.40), inset 0 0 6px rgba(208, 48, 54, 0.14), 0 2px 4px rgba(0, 0, 0, 0.36);
     }
 
     .tile-xs.tile-G {
@@ -790,7 +792,7 @@
     }
 
     .tile.tile-result-hand.dora-tile {
-      box-shadow: 0 2px 0 #C96E1E, 0 0 6px rgba(255, 252, 240, 0.38), 0 3px 6px rgba(0, 0, 0, 0.45);
+      box-shadow: 0 2px 0 #C96E1E, 0 0 9px rgba(208, 48, 54, 0.40), inset 0 0 6px rgba(208, 48, 54, 0.14), 0 3px 6px rgba(0, 0, 0, 0.45);
     }
 
     .tile.tile-result-hand.rinshan-tile {
@@ -798,7 +800,7 @@
     }
 
     .tile.tile-result-hand.dora-tile.rinshan-tile {
-      box-shadow: 0 2px 0 #6FA8BA, 0 0 6px rgba(255, 252, 240, 0.38), 0 3px 6px rgba(0, 0, 0, 0.45);
+      box-shadow: 0 2px 0 #6FA8BA, 0 0 9px rgba(208, 48, 54, 0.40), inset 0 0 6px rgba(208, 48, 54, 0.14), 0 3px 6px rgba(0, 0, 0, 0.45);
     }
 
     .tile.tile-result-hand.tile-G {
@@ -843,7 +845,7 @@
       color: var(--text-main);
     }
 
-    /* Seamless Transparent Title Overlay Over Empty 3D Table (3 Minimal White Lines) */
+    /* Seamless Transparent Title Overlay Over Empty 3D Table (Centered Vertically Over Table) */
     .title-screen {
       position: fixed;
       inset: 0;
@@ -852,7 +854,7 @@
       flex-direction: column;
       align-items: center;
       justify-content: center;
-      padding: 24px;
+      padding: clamp(68px, 14vh, 132px) 24px 24px;
       background: transparent;
       opacity: 0;
       pointer-events: none;
@@ -871,7 +873,7 @@
       letter-spacing: 0.16em;
       text-indent: 0.16em;
       color: #C92A2A;
-      margin: 0 0 clamp(26px, 5vh, 44px);
+      margin: 0 0 clamp(22px, 4.4vh, 38px);
       text-shadow:
         0 4px 18px rgba(0, 0, 0, 0.88),
         0 1px 3px rgba(0, 0, 0, 0.95);
@@ -984,8 +986,8 @@
       position: absolute;
       inset: -1px;
       border-radius: 8px;
-      background: linear-gradient(168deg, #E8E2D6 0%, #D5CCB9 100%);
-      border: 2px solid #BDB4A3;
+      background: linear-gradient(168deg, #FAF8F3 0%, #ECE8DE 100%);
+      border: 2px solid #CFC9BC;
       box-shadow:
         inset 0 0 14px rgba(90, 75, 60, 0.16),
         0 6px 18px rgba(0, 0, 0, 0.42);
@@ -1487,66 +1489,132 @@
       color: var(--text-main);
     }
 
-    .summary-item .val.rank-headline {
+    .summary-item .val.rank-headline,
+    .result-rank-box .rank-headline {
       font-family: var(--font-serif);
-      font-size: 1.16rem;
-      letter-spacing: 0.08em;
+      font-size: clamp(1.18rem, 3.4vw, 1.42rem);
+      font-weight: 800;
+      letter-spacing: 0.1em;
       color: var(--gold-bright);
     }
 
-    .summary-item .val.accent {
-      color: var(--gold);
-    }
-
-    .summary-score-stack {
-      display: flex;
-      flex-direction: column;
-      align-items: flex-end;
-      gap: 3px;
-    }
-
-    .summary-score-stack .subval {
-      font-family: var(--font-sans);
-      font-size: 0.88rem;
-      font-weight: 700;
-      letter-spacing: 0.06em;
-      color: #cbd5d0;
-      font-variant-numeric: tabular-nums;
+    .result-rank-box {
+      background: rgba(212, 175, 87, 0.08);
+      border: 1px solid rgba(212, 175, 87, 0.34);
+      border-radius: 10px;
+      padding: 12px 16px;
+      text-align: center;
     }
 
     .wall-calc {
       font-family: var(--font-sans);
       font-size: 0.94rem;
       font-weight: 700;
-      color: #cbd5d0;
+      color: var(--text-main);
       background: rgba(0, 0, 0, 0.28);
-      border-radius: 8px;
-      padding: 10px 14px;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 10px;
+      padding: 12px 16px;
       display: flex;
-      flex-direction: column;
-      gap: 6px;
-    }
-
-    .wall-calc-row {
-      display: flex;
+      flex-direction: row;
       align-items: center;
-      gap: 8px;
+      justify-content: center;
+      gap: 12px;
       font-variant-numeric: tabular-nums;
     }
 
-    .wall-calc-prefix {
-      font-family: var(--font-serif);
-      font-size: 0.84rem;
-      letter-spacing: 0.08em;
+    .wall-num-before,
+    .wall-num-after {
+      font-size: 1.24rem;
+      font-weight: 800;
+      color: var(--text-main);
+      line-height: 1.1;
+    }
+
+    .wall-num-after.at-cap {
+      color: #f2cf72;
+    }
+
+    .wall-arrow-wrap {
+      display: inline-flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      line-height: 1;
+      margin-top: -6px;
+    }
+
+    .wall-plus {
+      font-size: 0.82rem;
+      font-weight: 800;
+      color: #7cd4ae;
+      margin-bottom: 1px;
+    }
+
+    .wall-arrow {
+      font-size: 1.15rem;
+      font-weight: 700;
       color: var(--text-muted);
     }
 
-    .wall-overheal-tag {
-      margin-left: auto;
-      font-size: 0.78rem;
+    .result-score-box {
+      background: rgba(0, 0, 0, 0.32);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 10px;
+      padding: 12px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .score-row {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .score-row-label {
+      font-family: var(--font-serif);
+      font-size: 0.84rem;
       font-weight: 700;
-      color: var(--gold);
-      letter-spacing: 0.04em;
+      letter-spacing: 0.1em;
+      color: var(--text-muted);
+    }
+
+    .score-row-val {
+      font-family: var(--font-sans);
+      font-size: 1.12rem;
+      font-weight: 800;
+      color: var(--text-main);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .score-row.total-row {
+      padding-top: 8px;
+      border-top: 1px solid rgba(255, 255, 255, 0.12);
+    }
+
+    .score-row.total-row .score-row-label {
+      color: var(--text-main);
+    }
+
+    .score-row.total-row .score-row-val {
+      font-size: 1.3rem;
+      color: #ffffff;
+    }
+
+    .seq-hidden {
+      opacity: 0;
+      transform: translateY(6px);
+      pointer-events: none;
+      transition: opacity 0.16s ease, transform 0.16s ease;
+    }
+
+    .seq-hidden.seq-visible {
+      opacity: 1;
+      transform: translateY(0);
+      pointer-events: auto;
     }
 
     .btn-primary {
@@ -1763,10 +1831,7 @@
       .tile-sm .tile-glyph-svg { width: 22px; height: 22px; }
       .side-tile-icon { width: 19px; height: 14px; }
       .btn-hud { font-size: 0.78rem; padding: 8px 11px; }
-      .tenpai-indicator { left: 10px; bottom: calc(var(--hand-clear-bottom, 180px) + 14px); font-size: 0.92rem; padding: 5px 12px; }
-      .summary-score-stack { align-items: flex-start; }
       .action-popup {
-        bottom: calc(var(--hand-clear-bottom, 165px) + 10px);
         padding: 8px 10px;
       }
       .action-popup.open {
@@ -1778,9 +1843,6 @@
         height: 44px;
         padding: 0 12px;
         font-size: 0.96rem;
-      }
-      .choice-banner {
-        bottom: calc(var(--hand-clear-bottom, 165px) + 10px);
       }
       .lite-river { grid-template-columns: repeat(6, 28px); }
       .lite-hand-row { gap: 3px; }
@@ -1810,10 +1872,13 @@
       .dora-slot { min-width: 28px; min-height: 36px; }
       .tile-sm { width: 28px; height: 36px; }
       .tile-sm .tile-glyph-svg { width: 22px; height: 22px; }
-      .tenpai-indicator { left: 12px; bottom: calc(var(--hand-clear-bottom, 108px) + 14px); font-size: 0.92rem; padding: 5px 12px; }
-      .action-popup { bottom: calc(var(--hand-clear-bottom, 108px) + 10px); padding: 6px 10px; }
-      .popup-btn, .popup-skip { height: 40px; min-width: 80px; font-size: 0.9rem; }
-      .choice-banner { bottom: calc(var(--hand-clear-bottom, 108px) + 10px); }
+      .title-screen { padding-top: 28px; }
+      .title-logo { font-size: clamp(2rem, 6vw, 2.8rem); margin-bottom: 14px; }
+      .title-menu { gap: 10px; }
+      .title-menu-btn { font-size: 1.15rem; padding: 4px 20px; }
+      .action-popup { padding: 6px 9px; }
+      .action-popup.open { grid-auto-columns: minmax(76px, 1fr); gap: 7px; }
+      .popup-btn, .popup-skip { height: 38px; min-width: 76px; padding: 0 12px; font-size: 0.86rem; }
     }
   </style>
 </head>
@@ -1843,7 +1908,7 @@
         <div class="hud-divider"></div>
         <div class="hud-metric">
           <span class="hud-label">SCORE</span>
-          <span class="hud-value" id="hudScore">0pt</span>
+          <span class="hud-value" id="hudScore">0</span>
         </div>
       </div>
     </div>
@@ -1854,11 +1919,11 @@
         <div class="wall-box" id="wallCard">
           <div class="wall-top">
             <svg class="side-tile-icon" viewBox="0 0 28 20" aria-hidden="true">
-              <rect x="2" y="7" width="24" height="11" rx="2.5" fill="#E8E2D6" stroke="#BEB5A3" stroke-width="1"/>
+              <rect x="2" y="7" width="24" height="11" rx="2.5" fill="#FAF8F3" stroke="#CFC8B8" stroke-width="1"/>
               <rect x="2" y="2" width="24" height="7" rx="2.5" fill="#C96E1E"/>
               <line x1="5" y1="4.2" x2="23" y2="4.2" stroke="rgba(255,255,255,0.42)" stroke-width="1.2" stroke-linecap="round"/>
             </svg>
-            <span class="hud-value" id="hudWall">40 / 48</span>
+            <span class="hud-value" id="hudWall">36 / 36</span>
           </div>
           <div class="wall-meter">
             <div class="wall-meter-fill" id="wallMeterFill"></div>
@@ -1871,9 +1936,6 @@
         </div>
       </div>
     </div>
-
-    <!-- Tenpai Indicator Over Lower-Left Tabletop -->
-    <div class="tenpai-indicator" id="tenpaiIndicator" aria-live="polite">TENPAI</div>
 
     <!-- Bottom-Left Corner HUD (Auto Controls) -->
     <div class="hud-corner bottom-left">
@@ -1919,6 +1981,7 @@
     <div class="round-splash-inner">
       <div class="round-splash-line"></div>
       <div class="round-splash-text" id="roundSplashText">ROUND 0</div>
+      <div class="round-splash-tiles" id="roundSplashTiles"></div>
       <div class="round-splash-line"></div>
     </div>
   </div>
@@ -1957,16 +2020,11 @@
       <div class="clear-hand-strip" id="clearHandStrip"></div>
       <div class="result-melds" id="clearMeldList"></div>
       <div class="result-melds" id="clearBonusList"></div>
-      <div class="summary-box">
-        <div class="summary-item">
-          <div class="val rank-headline" id="clearTotalHan">&#9830;&#xFE0E;0</div>
-        </div>
-        <div class="summary-item summary-score-stack">
-          <div class="val accent" id="clearPoints">SCORE +0pt</div>
-          <div class="subval" id="clearTotalScore">TOTAL 0pt</div>
-        </div>
+      <div class="result-rank-box" id="clearRankBox">
+        <div class="val rank-headline" id="clearTotalHan">&#9830;&#xFE0E;0</div>
       </div>
       <div class="wall-calc" id="clearWallCalc"></div>
+      <div class="result-score-box" id="clearScoreBox"></div>
       <button class="btn-primary" id="btnNextRound" type="button">NEXT</button>
     </div>
   </div>
@@ -1978,7 +2036,7 @@
       <div class="summary-box">
         <div class="summary-item">
           <div class="label">SCORE</div>
-          <div class="val accent" id="overTotalScore">0pt</div>
+          <div class="val" id="overTotalScore">0</div>
         </div>
         <div class="summary-item">
           <div class="label">ROUND</div>

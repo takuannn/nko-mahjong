@@ -13,11 +13,11 @@
     computeNextMaxWall,
     computeNextWallCount,
     computeOverhealBonus,
+    computeRoundBonus,
     consumeTilesByType,
     getAvailableKans,
     getAvailableKakans,
     findWinEvaluationWithShapeCheck,
-    isHandTenpai,
     registerGlobalLogicDebug
   } = NS.Logic;
 
@@ -76,7 +76,8 @@
     totalScore: 0,
     bestRoundScore: 0,
     maxWallSize: BASE_MAX_WALL_SIZE,
-    roundStartWallCount: INITIAL_WALL_SIZE,
+    roundStartWallCount: INITIAL_WALL_SIZE + INITIAL_HAND_SIZE,
+    undealtHandCount: 0,
     doraType: null,
     hand: [],
     wall: [],
@@ -91,7 +92,6 @@
     autoSpeed: 1,       // 1 | 2
     paused: false,
     runId: 0,           // Monotonic generation token to abort stale async flows on restart/title return
-    isTenpai: false,
     pendingConfirmAction: null,
     actions: {
       winEval: null,
@@ -110,13 +110,13 @@
     finalPhaseAura: document.getElementById("finalPhaseAura"),
     roundSplash: document.getElementById("roundSplash"),
     roundSplashText: document.getElementById("roundSplashText"),
+    roundSplashTiles: document.getElementById("roundSplashTiles"),
     hudRound: document.getElementById("hudRound"),
     hudScore: document.getElementById("hudScore"),
     hudWall: document.getElementById("hudWall"),
     wallCard: document.getElementById("wallCard"),
     wallMeterFill: document.getElementById("wallMeterFill"),
     hudDoraSlot: document.getElementById("hudDoraSlot"),
-    tenpaiIndicator: document.getElementById("tenpaiIndicator"),
     autoControls: document.getElementById("autoControls"),
     btnAutoSpeed: document.getElementById("btnAutoSpeed"),
     btnMenu: document.getElementById("btnMenu"),
@@ -141,10 +141,10 @@
     clearHandStrip: document.getElementById("clearHandStrip"),
     clearMeldList: document.getElementById("clearMeldList"),
     clearBonusList: document.getElementById("clearBonusList"),
+    clearRankBox: document.getElementById("clearRankBox"),
     clearTotalHan: document.getElementById("clearTotalHan"),
-    clearPoints: document.getElementById("clearPoints"),
-    clearTotalScore: document.getElementById("clearTotalScore"),
     clearWallCalc: document.getElementById("clearWallCalc"),
+    clearScoreBox: document.getElementById("clearScoreBox"),
     btnNextRound: document.getElementById("btnNextRound"),
     gameOverModal: document.getElementById("gameOverModal"),
     overTotalScore: document.getElementById("overTotalScore"),
@@ -212,7 +212,7 @@
 
   function renderHUD() {
     dom.hudRound.textContent = `ROUND ${state.round}`;
-    dom.hudScore.textContent = `${state.totalScore.toLocaleString()}pt`;
+    dom.hudScore.textContent = state.totalScore.toLocaleString();
 
     const isFinalPhase = state.round >= SECRET_START_ROUND && state.phase !== "title";
     dom.appShell.classList.toggle("is-title", state.phase === "title");
@@ -220,18 +220,17 @@
     SoundFX.setFinalPhase(isFinalPhase);
 
     const w = state.wall.length;
-    const rawHandCount = state.hand.filter(Boolean).length;
-    const isDealingStage = state.phase === "animating" && state.discards.length === 0 && state.melds.length === 0 && rawHandCount < INITIAL_HAND_SIZE;
-    const handCount = state.phase === "title" ? INITIAL_HAND_SIZE : (isDealingStage ? INITIAL_HAND_SIZE : rawHandCount);
-    const curTotal = state.phase === "title" ? INITIAL_WALL_SIZE + INITIAL_HAND_SIZE : (w + handCount);
+    const visibleWall = state.phase === "title"
+      ? (INITIAL_WALL_SIZE + INITIAL_HAND_SIZE)
+      : (w + state.undealtHandCount);
     const maxTotal = state.maxWallSize + INITIAL_HAND_SIZE;
-    dom.hudWall.textContent = `${curTotal} / ${maxTotal}`;
-    dom.wallMeterFill.style.width = `${Math.max(0, Math.min(100, (curTotal / Math.max(1, maxTotal)) * 100))}%`;
+    dom.hudWall.textContent = `${visibleWall} / ${maxTotal}`;
+    dom.wallMeterFill.style.width = `${Math.max(0, Math.min(100, (visibleWall / Math.max(1, maxTotal)) * 100))}%`;
 
     dom.wallCard.classList.remove("warn", "critical");
     dom.pinchOverlay.classList.remove("pinch-low", "pinch-last");
 
-    if (state.phase !== "title" && state.phase !== "roundClear" && state.phase !== "gameOver") {
+    if (state.phase !== "title" && state.phase !== "roundClear" && state.phase !== "gameOver" && state.undealtHandCount === 0) {
       if (w <= 1) {
         dom.wallCard.classList.add("critical");
         dom.pinchOverlay.classList.add("pinch-last");
@@ -253,9 +252,6 @@
       placeholder.textContent = "—";
       dom.hudDoraSlot.appendChild(placeholder);
     }
-
-    const showTenpai = state.isTenpai && (state.phase === "player" || state.phase === "choosing" || state.phase === "animating");
-    dom.tenpaiIndicator.classList.toggle("active", showTenpai);
 
     dom.autoControls.classList.toggle("active", state.playMode === "auto" && state.phase !== "title");
     dom.btnAutoSpeed.textContent = `${state.autoSpeed}x`;
@@ -287,7 +283,7 @@
       hand: state.hand,
       discards: state.discards,
       melds: state.melds,
-      wallCount: state.wall.length,
+      wallCount: state.phase === "title" ? 0 : (state.wall.length + state.undealtHandCount),
       roundStartWallCount: state.roundStartWallCount,
       lastDrawnUid: state.lastDrawnUid,
       preserveDrawnGap: state.preserveDrawnGap,
@@ -301,18 +297,6 @@
     renderHUD();
     renderActionPopup();
     syncBoard(animateDrawUids);
-  }
-
-  function updateTenpaiFromWaitingHand(handTiles, wallCountOverride = null) {
-    const effectiveWall = wallCountOverride !== null ? wallCountOverride : state.wall.length;
-    const clean = handTiles.filter(Boolean);
-    state.isTenpai = effectiveWall > 0 && isHandTenpai(
-      clean,
-      state.melds,
-      effectiveWall,
-      state.doraType,
-      false
-    );
   }
 
   function refreshActions() {
@@ -340,10 +324,19 @@
     state.actions.kanActions = [...kans, ...kakans];
   }
 
-  async function playRoundSplash(roundNum, runId) {
+  async function playRoundSplash(roundNum, startTotalTiles, runId) {
     if (state.runId !== runId) return false;
     const isHigh = roundNum >= 20;
     dom.roundSplashText.textContent = `ROUND ${roundNum}`;
+
+    if (dom.roundSplashTiles) {
+      dom.roundSplashTiles.innerHTML = "";
+      dom.roundSplashTiles.appendChild(createSideTileIconSVG("side-tile-icon"));
+      const countSpan = document.createElement("span");
+      countSpan.textContent = `× ${startTotalTiles}`;
+      dom.roundSplashTiles.appendChild(countSpan);
+    }
+
     dom.roundSplash.classList.remove("active", "high-round");
     if (isHigh) {
       dom.roundSplash.classList.add("high-round");
@@ -462,26 +455,27 @@
   async function startRound(wallSize, runId = state.runId) {
     if (state.runId !== runId) return;
 
+    const startTotalTiles = wallSize + INITIAL_HAND_SIZE;
     state.phase = "animating";
     state.hand = [];
     state.discards = [];
     state.melds = [];
     state.isRinshan = false;
-    state.isTenpai = false;
     state.preserveDrawnGap = false;
     state.lastDrawnUid = null;
     state.doraType = null;
-    state.roundStartWallCount = wallSize;
+    state.roundStartWallCount = startTotalTiles;
+    state.undealtHandCount = INITIAL_HAND_SIZE;
     dom.choiceBanner.classList.remove("open");
 
     const deck = createRoundDeck(wallSize, state.round);
     state.wall = deck.wall;
     state.actions = { winEval: null, kanActions: [] };
 
-    // Stage 0: Show empty table + stacked 3D wall and Round Start Splash
+    // Stage 0: Show full pre-deal 3D wall (all round total tiles) and Round Start Splash
     renderAll(null);
 
-    if (!(await playRoundSplash(state.round, runId))) return;
+    if (!(await playRoundSplash(state.round, startTotalTiles, runId))) return;
     if (state.runId !== runId) return;
 
     // Step 1: Roll NKO DICE to determine Dora FIRST (or instant if Dice Roll OFF)
@@ -492,17 +486,18 @@
     renderHUD();
     if (!(await waitPausableMs(150, runId))) return;
 
-    // Step 2: Mahjong-style rhythmic dealing (4 -> 4 -> 1)
+    // Step 2: Mahjong-style rhythmic dealing (4 -> 4 -> 1) subtracting from 3D wall & HUD in real time
     const batch1 = deck.hand.slice(0, 4);
     state.hand = batch1;
+    state.undealtHandCount = Math.max(0, INITIAL_HAND_SIZE - batch1.length);
     SoundFX.dealBatch(4);
     renderAll(batch1.map((t) => t.uid));
     if (!(await waitPausableMs(180, runId))) return;
 
     const batch2 = deck.hand.slice(4, 8);
     state.hand = deck.hand;
+    state.undealtHandCount = 0;
     SoundFX.dealBatch(4);
-    updateTenpaiFromWaitingHand(state.hand);
     renderAll(batch2.map((t) => t.uid));
     if (!(await waitPausableMs(180, runId))) return;
 
@@ -544,6 +539,7 @@
     dom.cutinOverlay.classList.remove("active", "secret", "yakuman", "tsumo-fast");
     dom.roundSplash.classList.remove("active", "high-round");
 
+    SoundFX.onGameReset();
     startRound(INITIAL_WALL_SIZE, myRunId);
   }
 
@@ -551,7 +547,6 @@
     state.runId += 1;
     state.paused = false;
     state.phase = "title";
-    state.isTenpai = false;
     state.hand = [];
     state.discards = [];
     state.melds = [];
@@ -561,7 +556,8 @@
     state.round = 0;
     state.wall = [];
     state.maxWallSize = BASE_MAX_WALL_SIZE;
-    state.roundStartWallCount = INITIAL_WALL_SIZE;
+    state.roundStartWallCount = INITIAL_WALL_SIZE + INITIAL_HAND_SIZE;
+    state.undealtHandCount = 0;
 
     dom.menuConfirmBox.classList.remove("open");
     dom.menuModal.classList.remove("open");
@@ -574,6 +570,7 @@
     dom.roundSplash.classList.remove("active", "high-round");
     dom.titleScreen.classList.add("open");
 
+    SoundFX.onGameReset();
     renderAll(null);
   }
 
@@ -593,7 +590,6 @@
     }
     state.hand = sortHand(consumed.remaining);
     state.melds.push({ ...kanDef, rinshanFlags: consumed.rinshanFlags });
-    updateTenpaiFromWaitingHand(state.hand, Math.max(1, state.wall.length));
     renderAll(null);
 
     await playCutIn(kanDef.romaji, "kan", runId);
@@ -645,7 +641,6 @@
     nextFlags.splice(insertIdx, 0, reqFlag);
 
     state.melds[kakanOption.targetMeldIndex] = { ...kakanOption.toMeld, rinshanFlags: nextFlags };
-    updateTenpaiFromWaitingHand(state.hand, Math.max(1, state.wall.length));
     renderAll(null);
 
     const variant = kakanOption.toMeld.isSecret ? "secret" : "kan";
@@ -716,7 +711,6 @@
   async function handleTsumo(runId = state.runId) {
     if (state.runId !== runId || state.phase !== "player" || !state.actions.winEval) return;
     const win = state.actions.winEval;
-    state.isTenpai = false;
     state.phase = "animating";
     state.popupDismissed = false;
     renderAll(null);
@@ -756,8 +750,12 @@
 
     const remainingWall = state.wall.length;
     const currMaxWall = state.maxWallSize;
-    const overheal = computeOverhealBonus(remainingWall, win.totalWallBonus, currMaxWall);
-    const earnedPoints = win.totalPoints + overheal.overhealPoints;
+    const nextMaxWall = computeNextMaxWall(currMaxWall);
+    const nextWallCount = computeNextWallCount(remainingWall, win.totalWallBonus, nextMaxWall);
+    const roundBonus = computeRoundBonus(state.round);
+    const winScore = win.totalPoints + roundBonus;
+    const overheal = computeOverhealBonus(remainingWall, win.totalWallBonus, nextMaxWall);
+    const earnedPoints = winScore + overheal.overhealPoints;
 
     state.totalScore += earnedPoints;
     state.clearedRounds += 1;
@@ -765,8 +763,6 @@
       state.bestRoundScore = earnedPoints;
     }
 
-    const nextMaxWall = computeNextMaxWall(currMaxWall);
-    const nextWallCount = computeNextWallCount(remainingWall, win.totalWallBonus, nextMaxWall);
     state.pendingNextMaxWall = nextMaxWall;
     state.pendingNextWallCount = nextWallCount;
 
@@ -791,7 +787,14 @@
       SoundFX.tsumo();
     }
 
-    showRoundClearModal(win, remainingWall, nextWallCount, currMaxWall, nextMaxWall, overheal, earnedPoints, runId);
+    showRoundClearModal({
+      win,
+      remainingWall,
+      nextWallCount,
+      nextMaxWall,
+      winScore,
+      overheal
+    }, runId);
   }
 
   function buildUnifiedYakuRows(win) {
@@ -878,10 +881,27 @@
     return row;
   }
 
-  async function showRoundClearModal(win, remainingWall, nextWallCount, currMaxWall, nextMaxWall, overheal, earnedPoints, runId) {
+  function createScoreRow(labelText, valText, isTotal = false) {
+    const row = document.createElement("div");
+    row.className = isTotal ? "score-row total-row" : "score-row";
+
+    const lbl = document.createElement("span");
+    lbl.className = "score-row-label";
+    lbl.textContent = labelText;
+
+    const val = document.createElement("span");
+    val.className = "score-row-val";
+    val.textContent = valText;
+
+    row.append(lbl, val);
+    return row;
+  }
+
+  async function showRoundClearModal(resultData, runId) {
     if (state.runId !== runId) return;
+    const { win, remainingWall, nextWallCount, nextMaxWall, winScore, overheal } = resultData;
+
     state.phase = "roundClear";
-    state.isTenpai = false;
     renderHUD();
 
     dom.roundClearCard.classList.toggle("osechinko-clear", Boolean(win.hasOsechinko));
@@ -904,6 +924,7 @@
       }
     }
 
+    const yakuElements = [];
     if (win.hasOsechinko) {
       // Exclusive OSECHINKO display: hide all other melds & yaku rows
       dom.clearBonusList.style.display = "none";
@@ -927,68 +948,143 @@
       showcase.appendChild(rank);
 
       dom.clearMeldList.appendChild(showcase);
+      yakuElements.push(showcase);
 
       dom.clearTotalHan.textContent = "SECRET YAKUMAN";
     } else {
       const { meldRows, bonusRows } = buildUnifiedYakuRows(win);
 
       for (const r of meldRows) {
-        dom.clearMeldList.appendChild(createResultTextRow(r.label, `${HAN_MARK}${r.han}`));
+        const rowEl = createResultTextRow(r.label, `${HAN_MARK}${r.han}`);
+        dom.clearMeldList.appendChild(rowEl);
+        yakuElements.push(rowEl);
       }
 
       for (const r of bonusRows) {
-        dom.clearBonusList.appendChild(createResultTextRow(r.label, `${HAN_MARK}${r.han}`));
-      }
-
-      if (overheal && overheal.overflowTiles >= 1) {
-        dom.clearBonusList.appendChild(
-          createResultTextRow(
-            `OVERHEAL (+${overheal.overflowTiles})`,
-            `+${overheal.overhealPoints.toLocaleString()}pt`,
-            true
-          )
-        );
+        const rowEl = createResultTextRow(r.label, `${HAN_MARK}${r.han}`);
+        dom.clearBonusList.appendChild(rowEl);
+        yakuElements.push(rowEl);
       }
 
       dom.clearBonusList.style.display = dom.clearBonusList.children.length > 0 ? "" : "none";
       dom.clearTotalHan.textContent = win.rankName ? `${HAN_MARK}${win.totalHan} — ${win.rankName}` : `${HAN_MARK}${win.totalHan}`;
     }
 
-    dom.clearPoints.textContent = `SCORE +${earnedPoints.toLocaleString()}pt`;
-    dom.clearTotalScore.textContent = `TOTAL ${state.totalScore.toLocaleString()}pt`;
+    // Tile recovery single-row box: [side-tile] before (+bonus over ->) after (yellow if capped at next round max)
+    const beforeTotal = remainingWall + INITIAL_HAND_SIZE;
+    const afterTotal = nextWallCount + INITIAL_HAND_SIZE;
+    const reachedCap = (remainingWall + win.totalWallBonus) >= nextMaxWall;
 
     dom.clearWallCalc.innerHTML = "";
-    const row1 = document.createElement("div");
-    row1.className = "wall-calc-row";
-    row1.appendChild(createSideTileIconSVG("side-tile-icon"));
-    const addSpan = document.createElement("span");
-    addSpan.textContent = `+${win.totalWallBonus}`;
-    row1.appendChild(addSpan);
+    dom.clearWallCalc.appendChild(createSideTileIconSVG("side-tile-icon"));
+
+    const beforeSpan = document.createElement("span");
+    beforeSpan.className = "wall-num-before";
+    beforeSpan.textContent = String(beforeTotal);
+    dom.clearWallCalc.appendChild(beforeSpan);
+
+    const arrowWrap = document.createElement("span");
+    arrowWrap.className = "wall-arrow-wrap";
+    const plusSpan = document.createElement("span");
+    plusSpan.className = "wall-plus";
+    plusSpan.textContent = `+${win.totalWallBonus}`;
+    const arrowSpan = document.createElement("span");
+    arrowSpan.className = "wall-arrow";
+    arrowSpan.textContent = "\u2192";
+    arrowWrap.append(plusSpan, arrowSpan);
+    dom.clearWallCalc.appendChild(arrowWrap);
+
+    const afterSpan = document.createElement("span");
+    afterSpan.className = reachedCap ? "wall-num-after at-cap" : "wall-num-after";
+    afterSpan.textContent = String(afterTotal);
+    dom.clearWallCalc.appendChild(afterSpan);
+
+    // Score box placed below tile recovery box (all white, no pt suffix)
+    dom.clearScoreBox.innerHTML = "";
+    dom.clearScoreBox.appendChild(createScoreRow("SCORE", `+${winScore.toLocaleString()}`));
     if (overheal && overheal.overflowTiles >= 1) {
-      const ohSpan = document.createElement("span");
-      ohSpan.className = "wall-overheal-tag";
-      ohSpan.textContent = `OVERHEAL +${overheal.overhealPoints.toLocaleString()}pt`;
-      row1.appendChild(ohSpan);
+      dom.clearScoreBox.appendChild(createScoreRow("OVERHEAL BONUS", `+${overheal.overhealPoints.toLocaleString()}`));
     }
-
-    const row2 = document.createElement("div");
-    row2.className = "wall-calc-row";
-    const totalLbl = document.createElement("span");
-    totalLbl.className = "wall-calc-prefix";
-    totalLbl.textContent = "TOTAL:";
-    row2.appendChild(totalLbl);
-    row2.appendChild(createSideTileIconSVG("side-tile-icon"));
-    const totalCountSpan = document.createElement("span");
-    totalCountSpan.textContent = `×${nextWallCount + INITIAL_HAND_SIZE}`;
-    row2.appendChild(totalCountSpan);
-
-    dom.clearWallCalc.append(row1, row2);
+    dom.clearScoreBox.appendChild(createScoreRow("TOTAL SCORE", state.totalScore.toLocaleString(), true));
 
     dom.btnNextRound.textContent = "NEXT";
+
+    // Prepare sequential reveal state & click-to-skip handler
+    const seqBlocks = [...yakuElements, dom.clearRankBox, dom.clearWallCalc, dom.clearScoreBox, dom.btnNextRound];
+    for (const el of seqBlocks) {
+      el.classList.add("seq-hidden");
+      el.classList.remove("seq-visible");
+    }
+    dom.btnNextRound.disabled = true;
+
+    let revealDone = false;
+    let skipped = false;
+
+    const revealAllImmediate = () => {
+      for (const el of seqBlocks) {
+        el.classList.add("seq-visible");
+      }
+      dom.btnNextRound.disabled = false;
+    };
+
+    const onModalSkipClick = (e) => {
+      if (state.runId !== runId || state.phase !== "roundClear") {
+        dom.roundClearModal.removeEventListener("click", onModalSkipClick, true);
+        return;
+      }
+      if (revealDone) return;
+      e.preventDefault();
+      e.stopPropagation();
+      skipped = true;
+      revealDone = true;
+      revealAllImmediate();
+      dom.roundClearModal.removeEventListener("click", onModalSkipClick, true);
+    };
+    dom.roundClearModal.addEventListener("click", onModalSkipClick, true);
+
     dom.roundClearModal.classList.add("open");
 
+    // 1) Reveal yaku rows sequentially top-to-bottom
+    for (const rowEl of yakuElements) {
+      if (skipped || state.runId !== runId) break;
+      if (!(await waitPausableMs(160, runId))) break;
+      if (skipped || state.runId !== runId) break;
+      rowEl.classList.add("seq-visible");
+      SoundFX.resultTick(false);
+    }
+
+    // 2) Reveal Han / Rank box
+    if (!skipped && state.runId === runId) {
+      if (await waitPausableMs(200, runId)) {
+        if (!skipped && state.runId === runId) {
+          dom.clearRankBox.classList.add("seq-visible");
+          SoundFX.resultTick(true);
+        }
+      }
+    }
+
+    // 3) Reveal Tile Recovery + Score Box + enable NEXT
+    if (!skipped && state.runId === runId) {
+      if (await waitPausableMs(220, runId)) {
+        if (!skipped && state.runId === runId) {
+          dom.clearWallCalc.classList.add("seq-visible");
+          dom.clearScoreBox.classList.add("seq-visible");
+          dom.btnNextRound.classList.add("seq-visible");
+          dom.btnNextRound.disabled = false;
+        }
+      }
+    }
+
+    revealDone = true;
+    dom.roundClearModal.removeEventListener("click", onModalSkipClick, true);
+    if (state.runId === runId && state.phase === "roundClear") {
+      revealAllImmediate();
+    } else {
+      return;
+    }
+
     if (state.playMode === "auto") {
-      if (!(await waitPausableMs(2000, runId))) return;
+      if (!(await waitPausableMs(1500, runId))) return;
       if (state.phase === "roundClear" && state.runId === runId) {
         advanceToNextRound(runId);
       }
@@ -1005,10 +1101,9 @@
 
   function showGameOverModal() {
     state.phase = "gameOver";
-    state.isTenpai = false;
     renderHUD();
     SoundFX.gameover();
-    dom.overTotalScore.textContent = `${state.totalScore.toLocaleString()}pt`;
+    dom.overTotalScore.textContent = state.totalScore.toLocaleString();
     dom.overClearedRounds.textContent = String(state.clearedRounds);
     dom.gameOverModal.classList.add("open");
   }
@@ -1026,7 +1121,6 @@
     state.popupDismissed = false;
     state.phase = "animating";
     SoundFX.discard();
-    updateTenpaiFromWaitingHand(state.hand);
 
     renderAll(null);
     if (!(await waitPausableMs(280, runId))) return;
@@ -1037,7 +1131,6 @@
     if (state.wall.length === 0) {
       state.lastDrawnUid = null;
       state.actions = { winEval: null, kanActions: [] };
-      state.isTenpai = false;
       renderAll(null);
       showGameOverModal();
       return;

@@ -3,9 +3,9 @@
 
   /**
    * Pure Mahjong-like solo game logic (Final Balance Specification).
-   * - Initial hand 8 + Wall 32, Max cap 40 -> -1 per clear down to floor 16 (Round 24 = limit 16).
+   * - Initial hand 8 + Wall 28 (Total 36), Max cap 28 wall / 36 total -> -1 per clear down to floor 20 wall / 28 total.
    * - Recovery curve: +1 / +2 / +4 / +7 / +11 / +16.
-   * - Tenho removed; G appears as 1st initial hand tile with 1/64 chance from Round 24+.
+   * - Tenho removed; G appears as 1st initial hand tile with 1/64 chance from Round 20+.
    * - Forming 3 valid melds always permits Tsumo (no 1-han binding block).
    */
 
@@ -64,12 +64,13 @@
   const SAN_ALLOWED_GROUPS = new Set(["UNKO", "MANKO", "CHINKO", "UNCHI"]);
 
   const INITIAL_HAND_SIZE = 8;
-  const INITIAL_WALL_SIZE = 32;
-  const BASE_MAX_WALL_SIZE = 40;
-  const MIN_MAX_WALL_SIZE = 16;
+  const INITIAL_WALL_SIZE = 28;
+  const BASE_MAX_WALL_SIZE = 28;
+  const MIN_MAX_WALL_SIZE = 20;
   const MAX_MELDS = 3;
+  const ROUND_BONUS_PER_ROUND = 300;
   const OVERHEAL_POINTS_PER_TILE = 1000;
-  const SECRET_START_ROUND = 24;
+  const SECRET_START_ROUND = 20;
   const SECRET_TILE_PROB = 1 / 64;
   const OSECHINKO_WALL_BONUS = 16;
 
@@ -180,12 +181,22 @@
     return Math.min(nextMaxWall, remainingWall + totalWallBonus);
   }
 
-  function computeOverhealBonus(remainingWall, totalWallBonus, currentMaxWall) {
-    const overflowTiles = Math.max(0, (remainingWall + totalWallBonus) - currentMaxWall);
+  /**
+   * Overflow bonus (+1,000 per tile) when recovered wall exceeds next round's cap (`nextMaxWall`).
+   */
+  function computeOverhealBonus(remainingWall, totalWallBonus, nextMaxWall) {
+    const overflowTiles = Math.max(0, (remainingWall + totalWallBonus) - nextMaxWall);
     return {
       overflowTiles,
       overhealPoints: overflowTiles * OVERHEAL_POINTS_PER_TILE
     };
+  }
+
+  /**
+   * Round bonus (+300 per round, i.e., Honba bonus) added directly to winning round SCORE.
+   */
+  function computeRoundBonus(round) {
+    return Math.max(0, Math.floor(round || 0)) * ROUND_BONUS_PER_ROUND;
   }
 
   function consumeTilesByType(hand, requiredTypes) {
@@ -557,6 +568,7 @@
     BASE_MAX_WALL_SIZE,
     MIN_MAX_WALL_SIZE,
     MAX_MELDS,
+    ROUND_BONUS_PER_ROUND,
     OVERHEAL_POINTS_PER_TILE,
     SECRET_START_ROUND,
     SECRET_TILE_PROB,
@@ -574,6 +586,7 @@
     computeNextMaxWall,
     computeNextWallCount,
     computeOverhealBonus,
+    computeRoundBonus,
     consumeTilesByType,
     removeTilesByType,
     getAvailableKans,

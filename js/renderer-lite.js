@@ -17,6 +17,7 @@
       this.riverEl = null;
       this.meldsEl = null;
       this.handEl = null;
+      this._onResize = () => this._updateActionAnchor();
     }
 
     async init(container, callbacks = {}) {
@@ -43,6 +44,33 @@
       this.riverEl = this.container.querySelector("#liteRiver");
       this.meldsEl = this.container.querySelector("#liteMelds");
       this.handEl = this.container.querySelector("#liteHand");
+
+      window.addEventListener("resize", this._onResize);
+      window.addEventListener("orientationchange", this._onResize);
+      this._updateActionAnchor();
+    }
+
+    _updateActionAnchor() {
+      const w = window.innerWidth || document.documentElement.clientWidth || 1280;
+      const h = window.innerHeight || document.documentElement.clientHeight || 800;
+      const minAnchorY = h <= 500 ? 108 : (w <= 640 ? 132 : 148);
+      const maxAnchorY = Math.max(minAnchorY, h - 24);
+      const padX = Math.min(w * 0.45, 130);
+
+      let rawX = w * 0.5;
+      let rawY = h * 0.65;
+      if (this.handEl) {
+        const rect = this.handEl.getBoundingClientRect();
+        if (rect && rect.height > 0) {
+          rawX = rect.left + rect.width * 0.5;
+          rawY = Math.round(rect.top - 14);
+        }
+      }
+
+      const anchorX = Math.max(padX, Math.min(w - padX, Math.round(rawX)));
+      const anchorY = Math.max(minAnchorY, Math.min(maxAnchorY, Math.round(rawY)));
+      document.documentElement.style.setProperty("--action-anchor-x", `${anchorX}px`);
+      document.documentElement.style.setProperty("--action-anchor-y", `${anchorY}px`);
     }
 
     isPhysicsAvailable() {
@@ -161,6 +189,8 @@
         }
         this.handEl.appendChild(el);
       }
+
+      requestAnimationFrame(() => this._updateActionAnchor());
     }
 
     playTsumoRevealSingle(onImpact = null) {
@@ -204,6 +234,8 @@
     }
 
     dispose() {
+      window.removeEventListener("resize", this._onResize);
+      window.removeEventListener("orientationchange", this._onResize);
       if (this.container) this.container.innerHTML = "";
     }
   }

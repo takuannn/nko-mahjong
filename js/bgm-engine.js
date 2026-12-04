@@ -23,32 +23,54 @@
     return buf;
   }
 
-  function extractSeamlessLoopSlice(srcBuffer, loopStartFrame, loopFrames) {
-    const out = new AudioBuffer({
-      numberOfChannels: srcBuffer.numberOfChannels,
-      length: loopFrames,
-      sampleRate: srcBuffer.sampleRate
-    });
+  function extractSeamlessLoopSlice(ctx, srcBuffer, loopStartFrame, loopFrames) {
+    const out = (ctx && typeof ctx.createBuffer === "function")
+      ? ctx.createBuffer(srcBuffer.numberOfChannels, loopFrames, srcBuffer.sampleRate)
+      : new AudioBuffer({
+          numberOfChannels: srcBuffer.numberOfChannels,
+          length: loopFrames,
+          sampleRate: srcBuffer.sampleRate
+        });
+
+    const clampSample = (v) => {
+      if (!Number.isFinite(v)) return 0;
+      if (v > 0.92) return 0.92;
+      if (v < -0.92) return -0.92;
+      return v;
+    };
+
     for (let ch = 0; ch < srcBuffer.numberOfChannels; ch++) {
       const src = srcBuffer.getChannelData(ch);
       const dst = out.getChannelData(ch);
       const end = Math.min(src.length, loopStartFrame + loopFrames);
-      for (let i = 0; i < end - loopStartFrame; i++) {
-        dst[i] = src[loopStartFrame + i];
+      const copyLen = Math.max(0, end - loopStartFrame);
+      for (let i = 0; i < copyLen; i++) {
+        dst[i] = clampSample(src[loopStartFrame + i]);
       }
       const fadeLen = Math.min(128, Math.floor(loopFrames / 8));
+      const tailStart = loopStartFrame + loopFrames - fadeLen;
       for (let i = 0; i < fadeLen; i++) {
         const alpha = i / fadeLen;
-        const tailSample = loopStartFrame > fadeLen ? src[loopStartFrame - fadeLen + i] : dst[loopFrames - fadeLen + i];
+        const tailIdx = tailStart + i;
+        const rawTail = (tailIdx >= 0 && tailIdx < src.length)
+          ? src[tailIdx]
+          : dst[loopFrames - fadeLen + i];
+        const tailSample = clampSample(rawTail);
         dst[i] = dst[i] * alpha + tailSample * (1 - alpha);
       }
     }
     return out;
   }
 
-  async function renderNormalBgmBuffer(sampleRate) {
+  async function renderNormalBgmBuffer(ctxOrSampleRate) {
     const OfflineCtx = window.OfflineAudioContext || window.webkitOfflineAudioContext;
     if (!OfflineCtx) return null;
+
+    const sampleRate = (
+      typeof ctxOrSampleRate === "number"
+        ? ctxOrSampleRate
+        : (ctxOrSampleRate && ctxOrSampleRate.sampleRate)
+    ) || 44100;
 
     const bpm = 96;
     const beat = 60 / bpm;
@@ -252,7 +274,20 @@
     }
 
     const rendered = await off.startRendering();
-    return extractSeamlessLoopSlice(rendered, preFrames, loopFrames);
+    const outCtx = (ctxOrSampleRate && typeof ctxOrSampleRate.createBuffer === "function") ? ctxOrSampleRate : off;
+    const slice = extractSeamlessLoopSlice(outCtx, rendered, preFrames, loopFrames);
+
+    let peak = 0;
+    for (let ch = 0; ch < slice.numberOfChannels; ch++) {
+      const data = slice.getChannelData(ch);
+      for (let i = 0; i < data.length; i++) {
+        const absVal = Math.abs(data[i]);
+        if (!Number.isFinite(absVal)) return null;
+        if (absVal > peak) peak = absVal;
+      }
+    }
+    if (!Number.isFinite(peak) || peak <= 0.001) return null;
+    return slice;
   }
 
   const AUDIO_STORAGE_KEY = "nko_mahjong_audio_v3";
@@ -271,6 +306,8 @@
 
       this._loadPrefs();
 
+      this.masterOut = null;
+      this.masterLimiter = null;
       this.bgmMasterGain = null;
       this.bgmFilter = null;
       this.normalGain = null;
@@ -280,6 +317,10 @@
       this.bgmStarted = false;
       this.bgmPreparing = false;
       this.duckTimer = null;
+      this.isTearingDown = false;
+      this.lifecycleBound = false;
+
+      this._bindLifecycleEvents();
     }
 
     _clampVol(v) {
@@ -355,11 +396,24 @@
       return this.getEffectiveMasterGain() * this.channels.se.volume;
     }
 
+    _safeTargetParam(param, targetValue, now, timeConstant, minVal, maxVal) {
+      if (!param) return;
+      const safeTarget = Math.max(
+        minVal,
+        Math.min(maxVal, Number.isFinite(targetValue) ? targetValue : minVal)
+      );
+      const cur = Number.isFinite(param.value)
+        ? Math.max(minVal, Math.min(maxVal, param.value))
+        : safeTarget;
+      param.cancelScheduledValues(now);
+      param.setValueAtTime(cur, now);
+      param.setTargetAtTime(safeTarget, now, timeConstant);
+    }
+
     _syncBgmGain(rampSec = 0.05) {
-      if (!this.bgmMasterGain || !this.ctx) return;
+      if (!this.bgmMasterGain || !this.ctx || this.isTearingDown) return;
       const now = this.ctx.currentTime;
-      this.bgmMasterGain.gain.cancelScheduledValues(now);
-      this.bgmMasterGain.gain.setTargetAtTime(this.getEffectiveBgmGain(), now, rampSec);
+      this._safeTargetParam(this.bgmMasterGain.gain, this.getEffectiveBgmGain(), now, rampSec, 0, 1);
     }
 
     setChannelMuted(channel, muted) {
@@ -380,21 +434,131 @@
       }
     }
 
+    _bindLifecycleEvents() {
+      if (this.lifecycleBound || typeof window === "undefined") return;
+      this.lifecycleBound = true;
+
+      if (typeof document !== "undefined" && document.addEventListener) {
+        document.addEventListener("visibilitychange", () => {
+          if (document.visibilityState === "visible" && !this.isTearingDown && this.ctx && this.ctx.state !== "closed") {
+            if (this.ctx.state === "suspended" || this.ctx.state === "interrupted") {
+              this.ctx.resume().then(() => this._syncBgmGain(0.08)).catch(() => {});
+            } else {
+              this._syncBgmGain(0.08);
+            }
+          }
+        });
+      }
+
+      window.addEventListener("pagehide", () => this._teardown());
+      window.addEventListener("beforeunload", () => this._teardown());
+    }
+
+    _getMasterOut(audio) {
+      const ctx = audio || this.ctx;
+      if (!ctx || ctx.state === "closed") return null;
+      if (this.masterOut && this.masterLimiter && this.masterOut.context === ctx) {
+        return this.masterOut;
+      }
+      try {
+        this.masterOut = ctx.createGain();
+        this.masterOut.gain.value = 1.0;
+
+        this.masterLimiter = ctx.createDynamicsCompressor();
+        this.masterLimiter.threshold.value = -3;
+        this.masterLimiter.knee.value = 6;
+        this.masterLimiter.ratio.value = 12;
+        this.masterLimiter.attack.value = 0.003;
+        this.masterLimiter.release.value = 0.12;
+
+        this.masterOut.connect(this.masterLimiter);
+        this.masterLimiter.connect(ctx.destination);
+        return this.masterOut;
+      } catch (_) {
+        return ctx.destination;
+      }
+    }
+
     _ensureCtx() {
-      if (!this.ctx) {
+      if (this.isTearingDown) return null;
+      if (!this.ctx || this.ctx.state === "closed") {
         const AudioCtx = window.AudioContext || window.webkitAudioContext;
         if (!AudioCtx) return null;
-        this.ctx = new AudioCtx();
+        try {
+          this.ctx = new AudioCtx({ latencyHint: "playback" });
+        } catch (_) {
+          this.ctx = new AudioCtx();
+        }
+        this.masterOut = null;
+        this.masterLimiter = null;
+        this.noiseCache = null;
+        this.bgmStarted = false;
       }
-      if (this.ctx.state === "suspended") {
+      if (this.ctx.state === "suspended" || this.ctx.state === "interrupted") {
         this.ctx.resume().catch(() => {});
       }
       return this.ctx;
     }
 
+    _stopBgmNodes() {
+      if (this.duckTimer) {
+        window.clearTimeout(this.duckTimer);
+        this.duckTimer = null;
+      }
+      if (this.normalSrc) {
+        try { this.normalSrc.stop(); } catch (_) {}
+        try { this.normalSrc.disconnect(); } catch (_) {}
+        this.normalSrc = null;
+      }
+      if (this.normalGain) {
+        try { this.normalGain.disconnect(); } catch (_) {}
+        this.normalGain = null;
+      }
+      if (this.bgmFilter) {
+        try { this.bgmFilter.disconnect(); } catch (_) {}
+        this.bgmFilter = null;
+      }
+      if (this.bgmMasterGain) {
+        try { this.bgmMasterGain.disconnect(); } catch (_) {}
+        this.bgmMasterGain = null;
+      }
+      this.bgmStarted = false;
+    }
+
+    _teardown() {
+      if (this.isTearingDown) return;
+      this.isTearingDown = true;
+
+      if (this.ctx && this.ctx.state !== "closed") {
+        const now = this.ctx.currentTime;
+        if (this.masterOut) {
+          try {
+            const cur = Number.isFinite(this.masterOut.gain.value) ? this.masterOut.gain.value : 1.0;
+            this.masterOut.gain.cancelScheduledValues(now);
+            this.masterOut.gain.setValueAtTime(cur, now);
+            this.masterOut.gain.linearRampToValueAtTime(0.0, now + 0.02);
+          } catch (_) {}
+        }
+        this._stopBgmNodes();
+        try {
+          this.ctx.close().catch(() => {});
+        } catch (_) {}
+      } else {
+        this._stopBgmNodes();
+      }
+    }
+
     async unlock() {
       const ctx = this._ensureCtx();
-      if (!ctx) return;
+      if (!ctx || this.isTearingDown) return;
+      if (ctx.state === "suspended" || ctx.state === "interrupted") {
+        try {
+          await ctx.resume();
+        } catch (_) {
+          return;
+        }
+      }
+      if (this.isTearingDown || ctx.state !== "running") return;
       if (!this.bgmStarted && !this.bgmPreparing) {
         await this._startBgmLoop();
       }
@@ -402,21 +566,34 @@
 
     async _startBgmLoop() {
       const ctx = this._ensureCtx();
-      if (!ctx || this.bgmStarted || this.bgmPreparing) return;
+      if (!ctx || this.isTearingDown || ctx.state !== "running" || this.bgmStarted || this.bgmPreparing) return;
       this.bgmPreparing = true;
 
       try {
-        const normalBuf = this.buffers.normal || await renderNormalBgmBuffer(ctx.sampleRate);
+        const cached = this.buffers.normal;
+        const normalBuf = (cached && cached.sampleRate === ctx.sampleRate)
+          ? cached
+          : await renderNormalBgmBuffer(ctx);
+        if (!normalBuf) {
+          return;
+        }
         this.buffers.normal = normalBuf;
 
-        if (!normalBuf) {
-          this.bgmPreparing = false;
+        if (this.isTearingDown || !this.ctx || this.ctx !== ctx || ctx.state !== "running") {
           return;
         }
 
+        this._stopBgmNodes();
+        const masterOut = this._getMasterOut(ctx);
+        if (!masterOut) return;
+
+        const now = ctx.currentTime;
+        const targetGain = Math.max(0.0001, this.getEffectiveBgmGain());
+
         this.bgmMasterGain = ctx.createGain();
-        this.bgmMasterGain.gain.value = Math.max(0.0001, this.getEffectiveBgmGain());
-        this.bgmMasterGain.connect(ctx.destination);
+        this.bgmMasterGain.gain.setValueAtTime(0.0001, now);
+        this.bgmMasterGain.gain.linearRampToValueAtTime(targetGain, now + 0.18);
+        this.bgmMasterGain.connect(masterOut);
 
         this.bgmFilter = ctx.createBiquadFilter();
         this.bgmFilter.type = "lowshelf";
@@ -428,8 +605,8 @@
         this.normalGain.gain.value = 1.0;
         this.normalGain.connect(this.bgmFilter);
 
-        const startAt = ctx.currentTime + 0.03;
-        const rate = this.isFinalPhase ? 1.12 : 1.0;
+        const startAt = now + 0.04;
+        const rate = Math.max(0.5, Math.min(2.0, this.isFinalPhase ? 1.12 : 1.0));
 
         this.normalSrc = ctx.createBufferSource();
         this.normalSrc.buffer = normalBuf;
@@ -448,6 +625,19 @@
       }
     }
 
+    onGameReset() {
+      if (this.isTearingDown) return;
+      if (this.duckTimer) {
+        window.clearTimeout(this.duckTimer);
+        this.duckTimer = null;
+      }
+      this.setFinalPhase(false);
+      this._syncBgmGain(0.08);
+      if (!this.bgmStarted || (this.ctx && this.ctx.state !== "running")) {
+        this.unlock().catch(() => {});
+      }
+    }
+
     setTenpai() {
       // Tenpai BGM switching disabled per specification: continuous Normal / Final Phase BGM only
     }
@@ -457,28 +647,28 @@
       if (this.isFinalPhase === val) return;
       this.isFinalPhase = val;
 
-      if (!this.bgmStarted || !this.ctx) return;
+      if (!this.bgmStarted || !this.ctx || this.isTearingDown) return;
       const now = this.ctx.currentTime;
       const rate = val ? 1.12 : 1.0;
       if (this.normalSrc) {
-        this.normalSrc.playbackRate.setTargetAtTime(rate, now, 0.25);
+        this._safeTargetParam(this.normalSrc.playbackRate, rate, now, 0.25, 0.5, 2.0);
       }
       if (this.bgmFilter) {
-        this.bgmFilter.gain.setTargetAtTime(val ? 5.5 : 0.0, now, 0.35);
+        this._safeTargetParam(this.bgmFilter.gain, val ? 5.5 : 0.0, now, 0.35, 0, 8);
       }
     }
 
     _duckBgm(durationMs = 1300) {
       const target = this.getEffectiveBgmGain();
-      if (!this.bgmMasterGain || !this.ctx || target <= 0.0005) return;
+      if (!this.bgmMasterGain || !this.ctx || this.isTearingDown || target <= 0.0005) return;
       const now = this.ctx.currentTime;
-      this.bgmMasterGain.gain.cancelScheduledValues(now);
-      this.bgmMasterGain.gain.setTargetAtTime(target * 0.38, now, 0.04);
+      this._safeTargetParam(this.bgmMasterGain.gain, target * 0.38, now, 0.04, 0, 1);
       if (this.duckTimer) window.clearTimeout(this.duckTimer);
       this.duckTimer = window.setTimeout(() => {
-        if (this.bgmMasterGain && this.ctx) {
+        this.duckTimer = null;
+        if (this.bgmMasterGain && this.ctx && !this.isTearingDown) {
           const t = this.ctx.currentTime;
-          this.bgmMasterGain.gain.setTargetAtTime(this.getEffectiveBgmGain(), t, 0.18);
+          this._safeTargetParam(this.bgmMasterGain.gain, this.getEffectiveBgmGain(), t, 0.18, 0, 1);
         }
       }, durationMs);
     }
@@ -488,7 +678,8 @@
       if (chGain <= 0.001) return;
       try {
         const audio = this._ensureCtx();
-        if (!audio) return;
+        const dest = this._getMasterOut(audio);
+        if (!audio || !dest) return;
         const now = audio.currentTime + delay;
         const osc = audio.createOscillator();
         const gain = audio.createGain();
@@ -502,7 +693,7 @@
         gain.gain.linearRampToValueAtTime(scaledGain, now + 0.012);
         gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
         osc.connect(gain);
-        gain.connect(audio.destination);
+        gain.connect(dest);
         osc.start(now);
         osc.stop(now + duration + 0.02);
       } catch (_) {
@@ -524,12 +715,13 @@
       if (seGain <= 0.001) return;
       try {
         const audio = this._ensureCtx();
-        if (!audio) return;
+        const dest = this._getMasterOut(audio);
+        if (!audio || !dest) return;
         const t = audio.currentTime + delay;
         const vol = Math.max(0.05, Math.min(1.5, strength)) * seGain;
 
         if (!this.noiseCache || this.noiseCache.sampleRate !== audio.sampleRate) {
-          this.noiseCache = createNoiseBuffer(audio, 0.06);
+          this.noiseCache = createNoiseBuffer(audio, 0.25);
         }
 
         // 1) Crisp ivory/urea-resin click transient
@@ -545,7 +737,7 @@
         ng.gain.exponentialRampToValueAtTime(0.0001, t + 0.022);
         noise.connect(bp);
         bp.connect(ng);
-        ng.connect(audio.destination);
+        ng.connect(dest);
         noise.start(t);
         noise.stop(t + 0.028);
 
@@ -559,7 +751,7 @@
         snapGain.gain.linearRampToValueAtTime(0.24 * vol, t + 0.0015);
         snapGain.gain.exponentialRampToValueAtTime(0.0001, t + 0.026);
         snapOsc.connect(snapGain);
-        snapGain.connect(audio.destination);
+        snapGain.connect(dest);
         snapOsc.start(t);
         snapOsc.stop(t + 0.03);
 
@@ -573,7 +765,7 @@
         thudGain.gain.linearRampToValueAtTime(0.22 * vol, t + 0.003);
         thudGain.gain.exponentialRampToValueAtTime(0.0001, t + 0.062);
         thudOsc.connect(thudGain);
-        thudGain.connect(audio.destination);
+        thudGain.connect(dest);
         thudOsc.start(t);
         thudOsc.stop(t + 0.068);
       } catch (_) {
@@ -597,12 +789,13 @@
       if (seGain <= 0.001) return;
       try {
         const audio = this._ensureCtx();
-        if (!audio) return;
+        const dest = this._getMasterOut(audio);
+        if (!audio || !dest) return;
         const t = audio.currentTime + delay;
         const vol = Math.max(0.1, Math.min(1.8, strength)) * seGain;
 
         if (!this.noiseCache || this.noiseCache.sampleRate !== audio.sampleRate) {
-          this.noiseCache = createNoiseBuffer(audio, 0.08);
+          this.noiseCache = createNoiseBuffer(audio, 0.25);
         }
 
         // 1) Razor-sharp urea-resin strike transient
@@ -618,7 +811,7 @@
         ng.gain.exponentialRampToValueAtTime(0.0001, t + 0.028);
         noise.connect(bp);
         bp.connect(ng);
-        ng.connect(audio.destination);
+        ng.connect(dest);
         noise.start(t);
         noise.stop(t + 0.034);
 
@@ -632,7 +825,7 @@
         snapGain.gain.linearRampToValueAtTime(0.34 * vol, t + 0.0015);
         snapGain.gain.exponentialRampToValueAtTime(0.0001, t + 0.034);
         snapOsc.connect(snapGain);
-        snapGain.connect(audio.destination);
+        snapGain.connect(dest);
         snapOsc.start(t);
         snapOsc.stop(t + 0.038);
 
@@ -646,7 +839,7 @@
         thudGain.gain.linearRampToValueAtTime(0.42 * vol, t + 0.002);
         thudGain.gain.exponentialRampToValueAtTime(0.0001, t + 0.09);
         thudOsc.connect(thudGain);
-        thudGain.connect(audio.destination);
+        thudGain.connect(dest);
         thudOsc.start(t);
         thudOsc.stop(t + 0.096);
       } catch (_) {
@@ -690,6 +883,19 @@
       this._tone(220, 0.46, "sawtooth", 0.11, 0.24, 146.83);
     }
 
+    /**
+     * Subtle crisp UI tick for sequential yaku / rank reveal in the result modal.
+     */
+    resultTick(accent = false) {
+      if (!this._ensureReady()) return;
+      if (accent) {
+        this._tone(880, 0.09, "triangle", 0.085, 0);
+        this._tone(1318.5, 0.10, "sine", 0.055, 0.015);
+      } else {
+        this._tone(680, 0.055, "triangle", 0.06, 0);
+      }
+    }
+
     playCutinSe(variant = "kan") {
       const seGain = this.getEffectiveSeGain();
       if (seGain <= 0.001) return;
@@ -697,11 +903,12 @@
 
       try {
         const audio = this._ensureCtx();
-        if (!audio) return;
+        const dest = this._getMasterOut(audio);
+        if (!audio || !dest) return;
         const t = audio.currentTime;
 
         if (!this.noiseCache || this.noiseCache.sampleRate !== audio.sampleRate) {
-          this.noiseCache = createNoiseBuffer(audio, 0.14);
+          this.noiseCache = createNoiseBuffer(audio, 0.25);
         }
 
         // Sharp metallic slash noise sweep
@@ -718,7 +925,7 @@
         sg.gain.exponentialRampToValueAtTime(0.0001, t + 0.13);
         slash.connect(bp);
         bp.connect(sg);
-        sg.connect(audio.destination);
+        sg.connect(dest);
         slash.start(t);
         slash.stop(t + 0.14);
       } catch (_) {

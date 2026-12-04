@@ -180,8 +180,10 @@
       this.rafId = null;
       this.lastTime = 0;
       this.disposed = false;
+      this._orientationTimer = null;
 
       this._onResize = this._handleResize.bind(this);
+      this._onOrientationChange = this._handleOrientationChange.bind(this);
       this._onPointerMove = this._handlePointerMove.bind(this);
       this._onPointerDown = this._handlePointerDown.bind(this);
       this._onPointerUp = this._handlePointerUp.bind(this);
@@ -304,13 +306,21 @@
 
     _bindEvents() {
       window.addEventListener("resize", this._onResize);
-      window.addEventListener("orientationchange", this._onResize);
+      window.addEventListener("orientationchange", this._onOrientationChange);
       const domEl = this.renderer.domElement;
       domEl.addEventListener("pointermove", this._onPointerMove);
       domEl.addEventListener("pointerdown", this._onPointerDown);
       domEl.addEventListener("pointerup", this._onPointerUp);
       domEl.addEventListener("pointercancel", this._onPointerUp);
       domEl.addEventListener("pointerleave", this._onPointerLeave);
+    }
+
+    _handleOrientationChange() {
+      this._handleResize();
+      if (this._orientationTimer) window.clearTimeout(this._orientationTimer);
+      this._orientationTimer = window.setTimeout(() => {
+        if (!this.disposed) this._handleResize();
+      }, 120);
     }
 
     _handleResize() {
@@ -353,25 +363,56 @@
       this.camera.updateMatrixWorld();
 
       this.renderer.setSize(w, h);
-      this._updateHandClearCssVar(h);
+      this._updateActionAnchor();
 
       if (prevPortrait !== this.isPortrait && this.lastViewState) {
         this.syncState({ ...this.lastViewState, animateDrawUid: null });
       }
     }
 
-    _updateHandClearCssVar(viewportH) {
-      if (!this.THREE || !this.camera || !viewportH) return;
+    _updateActionAnchor() {
+      if (!this.THREE || !this.camera || !this.container) return;
+      const w = this.container.clientWidth || window.innerWidth;
+      const h = this.container.clientHeight || window.innerHeight;
+      if (!w || !h) return;
+
+      let handCenterX = this.isPortrait ? 0.0 : -1.15;
+      if (this.handMeshes.length > 0) {
+        let minX = Infinity;
+        let maxX = -Infinity;
+        for (const m of this.handMeshes) {
+          const bx = (m && m.userData && typeof m.userData.baseX === "number") ? m.userData.baseX : m.position.x;
+          if (bx < minX) minX = bx;
+          if (bx > maxX) maxX = bx;
+        }
+        if (Number.isFinite(minX) && Number.isFinite(maxX)) {
+          handCenterX = (minX + maxX) * 0.5;
+        }
+      }
+
       const theta = Math.abs(STAND_TILT_X);
-      const handTopY = standingBaseY(STAND_TILT_X) + (TILE_H * 0.5) * Math.cos(theta) + 0.36;
+      const handTopY = standingBaseY(STAND_TILT_X) + (TILE_H * 0.5) * Math.cos(theta) + 0.34;
       const zBack = 5.05 - (TILE_H * 0.5) * Math.sin(theta);
       const zFront = 5.05 + (TILE_H * 0.5) * Math.sin(theta);
-      const ptBack = new this.THREE.Vector3(0, handTopY, zBack).project(this.camera);
-      const ptFront = new this.THREE.Vector3(0, handTopY, zFront).project(this.camera);
-      const maxNdcY = Math.max(ptBack.y, ptFront.y);
-      const rawPx = Math.round(((maxNdcY + 1) * 0.5) * viewportH + 18);
-      const clampedPx = Math.max(Math.round(viewportH * 0.17), Math.min(Math.round(viewportH * 0.56), rawPx));
-      document.documentElement.style.setProperty("--hand-clear-bottom", `${clampedPx}px`);
+
+      const ptBack = new this.THREE.Vector3(handCenterX, handTopY, zBack).project(this.camera);
+      const ptFront = new this.THREE.Vector3(handCenterX, handTopY, zFront).project(this.camera);
+
+      const rawX = ((ptBack.x + 1) * 0.5) * w;
+      const yBack = ((1 - ptBack.y) * 0.5) * h;
+      const yFront = ((1 - ptFront.y) * 0.5) * h;
+      const handTopScreenY = Math.min(yBack, yFront);
+      const rawAnchorY = Math.round(handTopScreenY - 14);
+
+      const minAnchorY = h <= 500 ? 108 : (w <= 640 ? 132 : 148);
+      const maxAnchorY = Math.max(minAnchorY, h - 24);
+      const anchorY = Math.max(minAnchorY, Math.min(maxAnchorY, rawAnchorY));
+
+      const padX = Math.min(w * 0.45, 130);
+      const anchorX = Math.max(padX, Math.min(w - padX, Math.round(rawX)));
+
+      document.documentElement.style.setProperty("--action-anchor-x", `${anchorX}px`);
+      document.documentElement.style.setProperty("--action-anchor-y", `${anchorY}px`);
     }
 
     _updatePointerNDC(clientX, clientY) {
@@ -511,8 +552,10 @@
       if (!bodySet) {
         const frontMat = new THREE.MeshStandardMaterial({
           color: new THREE.Color(pal.side),
-          roughness: isGold ? 0.45 : 0.80,
-          metalness: isGold ? 0.45 : 0.01
+          roughness: isGold ? 0.45 : (isDora ? 0.68 : 0.80),
+          metalness: isGold ? 0.45 : (isDora ? 0.03 : 0.01),
+          emissive: (!isGold && isDora) ? new THREE.Color(0x4a1114) : new THREE.Color(0x000000),
+          emissiveIntensity: (!isGold && isDora) ? 0.22 : 0.0
         });
         const backHex = isRinshanTile ? (pal.rinshanBack || "#6FA8BA") : pal.back;
         const backMat = new THREE.MeshStandardMaterial({
@@ -539,10 +582,10 @@
         map: faceTex,
         bumpMap: bumpTex,
         bumpScale: 0.04,
-        roughness: isGold ? 0.42 : (isDora ? 0.56 : 0.84),
-        metalness: isGold ? 0.42 : (isDora ? 0.08 : 0.01),
-        emissive: (!isGold && isDora) ? new THREE.Color(0x242420) : new THREE.Color(0x000000),
-        emissiveIntensity: (!isGold && isDora) ? 0.34 : 0.0
+        roughness: isGold ? 0.42 : (isDora ? 0.64 : 0.84),
+        metalness: isGold ? 0.42 : (isDora ? 0.04 : 0.01),
+        emissive: (!isGold && isDora) ? new THREE.Color(0x5c1418) : new THREE.Color(0x000000),
+        emissiveIntensity: (!isGold && isDora) ? 0.30 : 0.0
       });
 
       const entry = {
@@ -667,6 +710,7 @@
       );
       this._syncDiscards(viewState.discards, doraType);
       this._syncMelds(viewState.melds, doraType);
+      this._updateActionAnchor();
     }
 
     /**
@@ -768,6 +812,8 @@
         this.handGroup.add(mesh);
         this.handMeshes.push(mesh);
       }
+
+      this._updateActionAnchor();
     }
 
     _animateTsumoSubset(meshes, duration, onImpact = null) {
@@ -1013,8 +1059,9 @@
     dispose() {
       this.disposed = true;
       if (this.rafId) cancelAnimationFrame(this.rafId);
+      if (this._orientationTimer) window.clearTimeout(this._orientationTimer);
       window.removeEventListener("resize", this._onResize);
-      window.removeEventListener("orientationchange", this._onResize);
+      window.removeEventListener("orientationchange", this._onOrientationChange);
       if (this.renderer && this.renderer.domElement) {
         this.renderer.domElement.removeEventListener("pointermove", this._onPointerMove);
         this.renderer.domElement.removeEventListener("pointerdown", this._onPointerDown);

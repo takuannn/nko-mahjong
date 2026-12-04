@@ -27,19 +27,19 @@
     G: "#5E4010"
   };
 
-  // Real Japanese Mahjong tile look: calm matte ivory front + traditional orange back; Dora = pearl-white platinum; Rinshan = matte dusty cyan
+  // Clean matte-white/ivory front + traditional orange back; Dora = subtle pale crimson aura; Rinshan = matte dusty cyan
   const TILE_BODY_PALETTE = {
     normal: {
-      faceTop: "#E8E2D6",
-      faceBottom: "#DBD3C3",
-      side: "#D3CBB9",
+      faceTop: "#FAF8F3",
+      faceBottom: "#EFECE3",
+      side: "#E8E3D8",
       back: "#C96E1E",
       rinshanBack: "#6FA8BA"
     },
     dora: {
-      faceTop: "#FAF8F3",
-      faceBottom: "#EFECE3",
-      side: "#E8E4DA",
+      faceTop: "#FBF1F0",
+      faceBottom: "#F2DFDC",
+      side: "#EAD4D1",
       back: "#C96E1E",
       rinshanBack: "#6FA8BA"
     },
@@ -202,8 +202,8 @@
     body.setAttribute("width", "24");
     body.setAttribute("height", "11");
     body.setAttribute("rx", "2.5");
-    body.setAttribute("fill", "#E8E2D6");
-    body.setAttribute("stroke", "#BEB5A3");
+    body.setAttribute("fill", "#FAF8F3");
+    body.setAttribute("stroke", "#CFC8B8");
     body.setAttribute("stroke-width", "1");
 
     const back = document.createElementNS(svgNS, "rect");
@@ -263,18 +263,16 @@
       ctx.fillRect(0, 0, w, h);
     } else if (isDora) {
       const grad = ctx.createLinearGradient(0, 0, 0, h);
-      grad.addColorStop(0, "#FAF9F5");
-      grad.addColorStop(0.5, "#F4F1E9");
-      grad.addColorStop(1, "#EAE6DC");
+      grad.addColorStop(0, "#FBF2F1");
+      grad.addColorStop(0.5, "#F6E5E3");
+      grad.addColorStop(1, "#EED7D4");
       ctx.fillStyle = grad;
       ctx.fillRect(0, 0, w, h);
 
-      const sheen = ctx.createLinearGradient(0, 0, w, h);
-      sheen.addColorStop(0, "rgba(255, 255, 255, 0)");
-      sheen.addColorStop(0.42, "rgba(255, 255, 255, 0.52)");
-      sheen.addColorStop(0.58, "rgba(255, 255, 255, 0.52)");
-      sheen.addColorStop(1, "rgba(255, 255, 255, 0)");
-      ctx.fillStyle = sheen;
+      const aura = ctx.createRadialGradient(w * 0.5, h * 0.5, w * 0.16, w * 0.5, h * 0.5, h * 0.68);
+      aura.addColorStop(0, "rgba(210, 48, 54, 0.02)");
+      aura.addColorStop(1, "rgba(205, 42, 48, 0.14)");
+      ctx.fillStyle = aura;
       ctx.fillRect(0, 0, w, h);
     } else {
       const grad = ctx.createLinearGradient(0, 0, 0, h);
@@ -284,15 +282,15 @@
       ctx.fillRect(0, 0, w, h);
     }
 
-    // Subtle rounded inset perimeter shading (and luminous pearl highlight border for Dora)
+    // Subtle rounded inset perimeter shading (and pale crimson aura frame for Dora)
     if (isDora && !isGold) {
       drawRoundedRectPath(ctx, 10, 10, w - 20, h - 20, 18);
-      ctx.strokeStyle = "rgba(255, 255, 255, 0.86)";
-      ctx.lineWidth = 4.5;
+      ctx.strokeStyle = "rgba(204, 52, 56, 0.44)";
+      ctx.lineWidth = 4;
       ctx.stroke();
     } else {
       drawRoundedRectPath(ctx, 12, 12, w - 24, h - 24, 18);
-      ctx.strokeStyle = isGold ? "rgba(107, 75, 16, 0.24)" : "rgba(70, 56, 46, 0.11)";
+      ctx.strokeStyle = isGold ? "rgba(107, 75, 16, 0.24)" : "rgba(70, 56, 46, 0.10)";
       ctx.lineWidth = 3;
       ctx.stroke();
     }
