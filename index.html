@@ -525,6 +525,14 @@
       border-color: rgba(235, 206, 132, 0.65);
     }
 
+    .popup-btn.kan.secret-kan {
+      background: linear-gradient(180deg, #0d5c63 0%, #073840 100%);
+      border: 1.5px solid #f5c542;
+      color: #67e8f9;
+      text-shadow: 0 0 10px rgba(34, 211, 238, 0.72), 0 2px 4px rgba(0, 0, 0, 0.85);
+      box-shadow: 0 0 18px rgba(34, 211, 238, 0.35), 0 0 8px rgba(245, 197, 66, 0.55), 0 8px 22px rgba(0, 0, 0, 0.72);
+    }
+
     .popup-skip {
       background: rgba(255, 255, 255, 0.05);
       border: 1px solid rgba(255, 255, 255, 0.22);
@@ -2065,6 +2073,13 @@
       .dice-core-F { transform: rotateX(-90deg) translateZ(51px); }
     }
 
+    @media (max-width: 640px) and (orientation: portrait) {
+      .title-screen { padding: 36px 24px 64px; }
+      .title-logo { margin-bottom: 18px; }
+      .title-menu { gap: 14px; }
+      .title-menu-btn { padding: 6px 24px; }
+    }
+
     @media (max-height: 500px) {
       .hud-corner.top-left {
         top: calc(6px + env(safe-area-inset-top, 0px));
@@ -2104,8 +2119,8 @@
       #roundClearModal .modal-card {
         width: min(760px, 96vw);
         max-height: 96dvh;
-        padding: 10px 14px;
-        gap: 6px 12px;
+        padding: 8px 14px;
+        gap: 4px 12px;
         display: grid;
         grid-template-columns: minmax(180px, 0.72fr) 1.28fr;
         align-items: start;
@@ -2124,7 +2139,7 @@
       }
 
       #roundClearModal .tile.tile-result-hand {
-        width: clamp(17px, calc((100% - 28px) / var(--hand-tile-count, 9)), 28px);
+        width: clamp(17px, calc((100% - 28px) / var(--hand-tile-count, 9)), 24px);
       }
 
       #roundClearModal .result-col-left {
@@ -2132,7 +2147,7 @@
         display: flex;
         flex-direction: column;
         gap: 4px;
-        max-height: calc(96dvh - 82px);
+        max-height: calc(96dvh - 76px);
         overflow-y: auto;
         min-width: 0;
       }
@@ -2163,62 +2178,62 @@
         grid-column: 2;
         display: flex;
         flex-direction: column;
-        gap: 6px;
+        gap: 4px;
         min-width: 0;
       }
 
       #clearRankBox {
-        padding: 6px 10px;
+        padding: 4px 10px;
       }
 
       #clearRankBox .rank-headline {
-        font-size: 1.08rem;
+        font-size: 0.98rem;
       }
 
       #clearWallCalc {
-        padding: 14px 10px 6px;
-        font-size: 0.92rem;
+        padding: 10px 10px 4px;
+        font-size: 0.84rem;
         gap: 8px;
       }
 
       #clearWallCalc .wall-num-before,
       #clearWallCalc .wall-num-after {
-        font-size: 1.16rem;
+        font-size: 1.06rem;
       }
 
       #clearWallCalc .wall-plus {
-        font-size: 0.76rem;
+        font-size: 0.74rem;
       }
 
       #clearWallCalc .wall-max-tag {
-        font-size: 0.62rem;
+        font-size: 0.60rem;
       }
 
       #clearScoreBox {
-        padding: 6px 10px;
-        gap: 4px;
+        padding: 5px 10px;
+        gap: 2px;
       }
 
       #clearScoreBox .score-row-label {
-        font-size: 0.76rem;
+        font-size: 0.72rem;
       }
 
       #clearScoreBox .score-row-val {
-        font-size: 0.98rem;
+        font-size: 0.88rem;
       }
 
       #clearScoreBox .score-row.total-row {
-        padding-top: 4px;
+        padding-top: 3px;
       }
 
       #clearScoreBox .score-row.total-row .score-row-val {
-        font-size: 1.12rem;
+        font-size: 1.0rem;
       }
 
       #btnNextRound {
-        height: 40px;
+        height: 34px;
         padding: 0 14px;
-        font-size: 0.98rem;
+        font-size: 0.9rem;
       }
 
       #menuModal .modal-card.menu-card {

@@ -15,9 +15,10 @@
     computeNextWallCount,
     computeOverhealBonus,
     computeRoundBonus,
-    consumeTilesByType,
+    KAKAN_MELDS,
     getAvailableKans,
     getAvailableKakans,
+    canDirectOsechinko,
     buildInstantOsechinkoWin,
     findWinEvaluationWithShapeCheck,
     registerGlobalLogicDebug
@@ -278,6 +279,11 @@
 
     dom.btnTsumo.style.display = canTsumo ? "inline-flex" : "none";
     dom.btnTsumo.disabled = !canTsumo;
+    const hasOsechinko = canKan && state.actions.kanActions.some(
+      (act) => act && act.meld && act.meld.id === "OSECHINKO"
+    );
+    dom.btnKan.textContent = hasOsechinko ? "OSECHINKO" : "KAN";
+    dom.btnKan.classList.toggle("secret-kan", hasOsechinko);
     dom.btnKan.style.display = canKan ? "inline-flex" : "none";
     dom.btnKan.disabled = !canKan;
     dom.actionPopup.classList.add("open");
@@ -317,6 +323,9 @@
     );
     state.actions.winEval = res.best;
 
+    const directOsechinko = canDirectOsechinko(cleanHand, state.melds)
+      ? [{ kind: "direct_osechinko", meld: KAKAN_MELDS.OSECHINKO }]
+      : [];
     const kans = getAvailableKans(cleanHand, state.melds).map((meld) => ({
       kind: "kan",
       meld
@@ -328,7 +337,7 @@
       toMeld: opt.toMeld,
       meld: opt.toMeld
     }));
-    state.actions.kanActions = [...kans, ...kakans];
+    state.actions.kanActions = [...directOsechinko, ...kans, ...kakans];
   }
 
   async function playRoundSplash(roundNum, startTotalTiles, runId) {
@@ -559,19 +568,24 @@
     renderHUD();
     if (!(await waitPausableMs(150, runId))) return;
 
-    // Step 2: Mahjong-style rhythmic dealing (4 -> 4 -> 1) subtracting from 3D wall & HUD in real time
-    const batch1 = deck.hand.slice(0, 4);
+    // Step 2: Mahjong-style rhythmic dealing (4 -> 4 unsorted -> ripai sort -> 1 drawn)
+    const dealSource = deck.rawHand || deck.hand;
+    const batch1 = dealSource.slice(0, 4);
     state.hand = batch1;
     state.undealtHandCount = Math.max(0, INITIAL_HAND_SIZE - batch1.length);
     SoundFX.dealBatch(4);
     renderAll(batch1.map((t) => t.uid));
     if (!(await waitPausableMs(180, runId))) return;
 
-    const batch2 = deck.hand.slice(4, 8);
-    state.hand = deck.hand;
+    const batch2 = dealSource.slice(4, 8);
+    state.hand = dealSource.slice();
     state.undealtHandCount = 0;
     SoundFX.dealBatch(4);
     renderAll(batch2.map((t) => t.uid));
+    if (!(await waitPausableMs(240, runId))) return;
+
+    state.hand = sortHand(state.hand);
+    renderAll(null);
     if (!(await waitPausableMs(180, runId))) return;
 
     const drawn = state.wall.shift();
@@ -653,21 +667,80 @@
     renderAll(null);
   }
 
+  function consumeTilesKeepingHoles(hand, requiredTypes) {
+    const handWithHoles = hand.slice();
+    const rinshanFlags = [];
+    for (const reqType of requiredTypes) {
+      const idx = handWithHoles.findIndex((t) => t && t.type === reqType);
+      if (idx === -1) return null;
+      rinshanFlags.push(Boolean(handWithHoles[idx].isRinshanTile));
+      handWithHoles[idx] = null;
+    }
+    return { handWithHoles, rinshanFlags };
+  }
+
+  function runKanAction(action, runId = state.runId) {
+    if (!action) return;
+    if (action.kind === "direct_osechinko") {
+      return executeDirectOsechinko(runId);
+    }
+    if (action.kind === "kakan") {
+      return executeKakan(action, runId);
+    }
+    return executeKan(action.meld, runId);
+  }
+
+  async function executeDirectOsechinko(runId = state.runId) {
+    if (state.runId !== runId) return;
+    dom.choiceBanner.classList.remove("open");
+    state.phase = "animating";
+    state.popupDismissed = false;
+    state.preserveDrawnGap = false;
+    state.lastDrawnUid = null;
+
+    const oseMeld = KAKAN_MELDS.OSECHINKO;
+    const consumed = consumeTilesKeepingHoles(state.hand, oseMeld.tiles);
+    if (!consumed) {
+      state.phase = "player";
+      renderAll(null);
+      return;
+    }
+    state.hand = consumed.handWithHoles;
+    const meldIdx = state.melds.length;
+    state.melds.push({ ...oseMeld, rinshanFlags: consumed.rinshanFlags });
+    renderAll(null);
+
+    await playOsechinkoIntro(runId);
+    if (state.runId !== runId) return;
+
+    await playCutIn(oseMeld.romaji, "secret", runId);
+    if (state.runId !== runId) return;
+
+    if (!(await waitPausableMs(240, runId))) return;
+
+    state.actions = {
+      winEval: buildInstantOsechinkoWin(state.melds[meldIdx]),
+      kanActions: []
+    };
+    state.phase = "player";
+    await handleTsumo(runId, { isInstantOsechinko: true });
+  }
+
   async function executeKan(kanDef, runId = state.runId) {
     if (state.runId !== runId) return;
     dom.choiceBanner.classList.remove("open");
     state.phase = "animating";
     state.popupDismissed = false;
     state.preserveDrawnGap = false;
-    state.lastDrawnUid = null; // Clear pre-Kan drawn UID so sorted tiles never trigger index-0 gap offset
+    state.lastDrawnUid = null; // Clear pre-Kan drawn UID so post-cutin sort aligns cleanly
 
-    const consumed = consumeTilesByType(state.hand.filter(Boolean), kanDef.tiles);
+    const consumed = consumeTilesKeepingHoles(state.hand, kanDef.tiles);
     if (!consumed) {
       state.phase = "player";
       renderAll(null);
       return;
     }
-    state.hand = sortHand(consumed.remaining);
+    state.hand = consumed.handWithHoles;
     state.melds.push({ ...kanDef, rinshanFlags: consumed.rinshanFlags });
     renderAll(null);
 
@@ -677,6 +750,7 @@
     const bonusType = await playNkoDice("RINSHAN", null, runId);
     if (state.runId !== runId) return;
 
+    state.hand = sortHand(state.hand.filter(Boolean));
     const bonusTile = createTile(bonusType, true);
     state.hand.push(bonusTile);
     state.lastDrawnUid = bonusTile.uid;
@@ -703,13 +777,13 @@
     state.lastDrawnUid = null;
 
     const reqTile = kakanOption.toMeld.requiredTile || "F";
-    const consumed = consumeTilesByType(state.hand.filter(Boolean), [reqTile]);
+    const consumed = consumeTilesKeepingHoles(state.hand, [reqTile]);
     if (!consumed) {
       state.phase = "player";
       renderAll(null);
       return;
     }
-    state.hand = sortHand(consumed.remaining);
+    state.hand = consumed.handWithHoles;
 
     const prevFlags = Array.isArray(kakanOption.fromMeld.rinshanFlags)
       ? kakanOption.fromMeld.rinshanFlags.slice()
@@ -747,6 +821,7 @@
     const bonusType = await playNkoDice("RINSHAN", null, runId);
     if (state.runId !== runId) return;
 
+    state.hand = sortHand(state.hand.filter(Boolean));
     const bonusTile = createTile(bonusType, true);
     state.hand.push(bonusTile);
     state.lastDrawnUid = bonusTile.uid;
@@ -783,11 +858,7 @@
 
       btn.appendChild(preview);
       btn.addEventListener("click", () => {
-        if (item.kind === "kakan") {
-          executeKakan(item, state.runId);
-        } else {
-          executeKan(item.meld, state.runId);
-        }
+        runKanAction(item, state.runId);
       });
       dom.choiceList.appendChild(btn);
     }
@@ -1282,11 +1353,7 @@
     if (state.actions.kanActions.length > 0) {
       const chosenKan = chooseKanAction(state.hand, state.melds, state.actions.kanActions);
       if (chosenKan) {
-        if (chosenKan.kind === "kakan") {
-          await executeKakan(chosenKan, runId);
-        } else {
-          await executeKan(chosenKan.meld, runId);
-        }
+        await runKanAction(chosenKan, runId);
         return;
       }
     }
@@ -1327,13 +1394,13 @@
   }
 
   function bindEvents() {
-    const unlockOnce = () => {
-      SoundFX.unlock();
-      window.removeEventListener("pointerdown", unlockOnce);
-      window.removeEventListener("keydown", unlockOnce);
+    const ensureAudioOnGesture = () => {
+      if (!SoundFX.isAudioActive()) {
+        SoundFX.unlock();
+      }
     };
-    window.addEventListener("pointerdown", unlockOnce, { passive: true });
-    window.addEventListener("keydown", unlockOnce, { passive: true });
+    window.addEventListener("pointerdown", ensureAudioOnGesture, { passive: true });
+    window.addEventListener("keydown", ensureAudioOnGesture, { passive: true });
 
     // Seamless title buttons
     dom.btnStartManual.addEventListener("click", () => {
@@ -1363,13 +1430,10 @@
 
     dom.btnKan.addEventListener("click", () => {
       if (state.playMode !== "manual" || state.paused || state.phase !== "player" || state.actions.kanActions.length === 0) return;
-      if (state.actions.kanActions.length === 1) {
-        const item = state.actions.kanActions[0];
-        if (item.kind === "kakan") {
-          executeKakan(item, state.runId);
-        } else {
-          executeKan(item.meld, state.runId);
-        }
+      const oseAction = state.actions.kanActions.find((act) => act && act.meld && act.meld.id === "OSECHINKO");
+      const immediate = oseAction || (state.actions.kanActions.length === 1 ? state.actions.kanActions[0] : null);
+      if (immediate) {
+        runKanAction(immediate, state.runId);
       } else {
         openKanChoicePicker();
       }

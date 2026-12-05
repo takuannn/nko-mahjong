@@ -257,15 +257,24 @@
       window.addEventListener("pagehide", () => this._teardown());
       window.addEventListener("beforeunload", () => this._teardown());
       window.addEventListener("pageshow", (e) => {
+        this.isTearingDown = false;
         if (e && e.persisted) {
-          this.isTearingDown = false;
-          if (this.masterOut && this.ctx && this.ctx.state !== "closed") {
-            try {
-              const now = this.ctx.currentTime;
-              this.masterOut.gain.cancelScheduledValues(now);
-              this.masterOut.gain.setValueAtTime(0.78, now);
-            } catch (_) {}
-          }
+          // Reset potentially zombied AudioContext after bfcache restore
+          this._stopBgmNodes();
+          this.ctx = null;
+          this.masterOut = null;
+          this.noiseCache = null;
+          this.unlock().catch(() => {});
+          return;
+        }
+        if (this.masterOut && this.ctx && this.ctx.state !== "closed") {
+          try {
+            const now = this.ctx.currentTime;
+            this.masterOut.gain.cancelScheduledValues(now);
+            this.masterOut.gain.setValueAtTime(0.78, now);
+          } catch (_) {}
+        }
+        if (!this.isAudioActive()) {
           this.unlock().catch(() => {});
         }
       });
@@ -366,8 +375,16 @@
       }
     }
 
+    isAudioActive() {
+      return Boolean(this.ctx && this.ctx.state === "running" && this.bgmStarted && !this.isTearingDown);
+    }
+
     async unlock() {
-      if (this.unlocking || this.isTearingDown) return;
+      if (this.unlocking) return;
+      if (typeof document !== "undefined" && document.visibilityState === "visible") {
+        this.isTearingDown = false;
+      }
+      if (this.isTearingDown) return;
       this.unlocking = true;
       try {
         const ctx = this._ensureCtx();
@@ -380,8 +397,21 @@
           }
         }
         if (this.isTearingDown || ctx.state !== "running") return;
+        if (this.masterOut && this.masterOut.context === ctx) {
+          const curGain = this.masterOut.gain.value;
+          if (!Number.isFinite(curGain) || curGain < 0.1) {
+            try {
+              const now = ctx.currentTime;
+              this.masterOut.gain.cancelScheduledValues(now);
+              this.masterOut.gain.setValueAtTime(0.78, now);
+            } catch (_) {}
+          }
+        }
         if (!this.bgmStarted && !this.bgmPreparing) {
           await this._startBgmLoop();
+        } else if (this.bgmStarted && this.schedulerId === null) {
+          this.nextNoteTime = ctx.currentTime + 0.06;
+          this._startScheduler();
         }
       } finally {
         this.unlocking = false;
@@ -629,7 +659,7 @@
         this.bgmFilter.connect(this.bgmMuffleFilter);
 
         this.bgmBus = ctx.createGain();
-        this.bgmBus.gain.value = 0.72;
+        this.bgmBus.gain.value = 0.48;
         this.bgmBus.connect(this.bgmFilter);
 
         this.padBus = ctx.createBiquadFilter();
@@ -741,7 +771,7 @@
         return;
       }
       const now = this.ctx.currentTime;
-      this._safeTargetParam(this.bgmMasterGain.gain, target * 0.38, now, 0.04, 0, 1);
+      this._safeTargetParam(this.bgmMasterGain.gain, target * 0.16, now, 0.035, 0, 1);
       if (this.duckTimer) window.clearTimeout(this.duckTimer);
       this.duckTimer = window.setTimeout(() => {
         this.duckTimer = null;
@@ -750,6 +780,10 @@
           this._safeTargetParam(this.bgmMasterGain.gain, this.getEffectiveBgmGain(), t, 0.18, 0, 1);
         }
       }, durationMs);
+    }
+
+    _seGain(gainVal, chGain) {
+      return Math.min(0.85, Math.max(0.0002, gainVal * 1.45 * chGain));
     }
 
     _tone(freq, duration, type = "triangle", gainVal = 0.14, delay = 0, endFreq = null, lpFreq = 0) {
@@ -762,7 +796,7 @@
         const now = audio.currentTime + delay;
         const osc = audio.createOscillator();
         const gain = audio.createGain();
-        const scaledGain = Math.max(0.0002, gainVal * chGain);
+        const scaledGain = this._seGain(gainVal, chGain);
         osc.type = type;
         osc.frequency.setValueAtTime(freq, now);
         if (endFreq !== null) {
@@ -798,7 +832,7 @@
         if (!audio || !dest) return;
         const t = audio.currentTime + delay;
         if (!this.noiseCache || this.noiseCache.sampleRate !== audio.sampleRate) {
-          this.noiseCache = createNoiseBuffer(audio, 0.35);
+          this.noiseCache = createNoiseBuffer(audio, 0.45);
         }
         const src = audio.createBufferSource();
         src.buffer = this.noiseCache;
@@ -810,8 +844,9 @@
         }
         bp.Q.value = q;
         const ng = audio.createGain();
+        const scaledGain = this._seGain(gainVal, chGain);
         ng.gain.setValueAtTime(0.0001, t);
-        ng.gain.linearRampToValueAtTime(Math.max(0.0002, gainVal * chGain), t + Math.min(0.004, duration * 0.2));
+        ng.gain.linearRampToValueAtTime(scaledGain, t + Math.min(0.004, duration * 0.2));
         ng.gain.exponentialRampToValueAtTime(0.0001, t + duration);
         src.connect(bp);
         bp.connect(ng);
@@ -820,6 +855,138 @@
         src.stop(t + duration + 0.015);
       } catch (_) {
         // Ignore noise burst error
+      }
+    }
+
+    _jazzChord(freqs, dur, gainVal, delay = 0) {
+      const chGain = this.getEffectiveSeGain();
+      if (chGain <= 0.001 || !Array.isArray(freqs) || freqs.length === 0) return;
+      try {
+        const audio = this._ensureCtx();
+        const dest = this._getMasterOut(audio);
+        if (!audio || !dest) return;
+        const t = audio.currentTime + delay;
+        const lp = audio.createBiquadFilter();
+        lp.type = "lowpass";
+        lp.frequency.setValueAtTime(1950, t);
+        lp.frequency.exponentialRampToValueAtTime(520, t + Math.max(0.04, dur));
+        lp.Q.value = 0.9;
+
+        const bus = audio.createGain();
+        const peak = this._seGain(gainVal, chGain);
+        bus.gain.setValueAtTime(0.0001, t);
+        bus.gain.linearRampToValueAtTime(peak, t + 0.012);
+        bus.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+
+        lp.connect(bus);
+        bus.connect(dest);
+
+        const perVoice = 1 / freqs.length;
+        for (const f of freqs) {
+          const tri = audio.createOscillator();
+          const tg = audio.createGain();
+          tri.type = "triangle";
+          tri.frequency.setValueAtTime(f, t);
+          tg.gain.value = 0.85 * perVoice;
+          tri.connect(tg);
+          tg.connect(lp);
+          tri.start(t);
+          tri.stop(t + dur + 0.02);
+
+          const oct = audio.createOscillator();
+          const og = audio.createGain();
+          oct.type = "sine";
+          oct.frequency.setValueAtTime(f * 2, t);
+          og.gain.value = 0.26 * perVoice;
+          oct.connect(og);
+          og.connect(lp);
+          oct.start(t);
+          oct.stop(t + dur + 0.02);
+        }
+      } catch (_) {
+        // Ignore chord error
+      }
+    }
+
+    _bellHit(baseHz, dur, gainVal, delay = 0) {
+      const chGain = this.getEffectiveSeGain();
+      if (chGain <= 0.001) return;
+      try {
+        const audio = this._ensureCtx();
+        const dest = this._getMasterOut(audio);
+        if (!audio || !dest) return;
+        const t = audio.currentTime + delay;
+        const partials = [
+          [1.0, 0.58],
+          [2.0, 0.28],
+          [2.76, 0.14]
+        ];
+        const peak = this._seGain(gainVal, chGain);
+        for (const [ratio, weight] of partials) {
+          const osc = audio.createOscillator();
+          const g = audio.createGain();
+          osc.type = "sine";
+          osc.frequency.setValueAtTime(baseHz * ratio, t);
+          g.gain.setValueAtTime(0.0001, t);
+          g.gain.linearRampToValueAtTime(Math.max(0.0002, peak * weight), t + 0.003);
+          g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+          osc.connect(g);
+          g.connect(dest);
+          osc.start(t);
+          osc.stop(t + dur + 0.02);
+        }
+      } catch (_) {
+        // Ignore bell error
+      }
+    }
+
+    _brassChord(freqs, dur, gainVal, delay = 0, lpStart = 3800, lpEnd = 1100) {
+      const chGain = this.getEffectiveSeGain();
+      if (chGain <= 0.001 || !Array.isArray(freqs) || freqs.length === 0) return;
+      try {
+        const audio = this._ensureCtx();
+        const dest = this._getMasterOut(audio);
+        if (!audio || !dest) return;
+        const t = audio.currentTime + delay;
+        const lp = audio.createBiquadFilter();
+        lp.type = "lowpass";
+        lp.frequency.setValueAtTime(lpStart, t);
+        lp.frequency.exponentialRampToValueAtTime(Math.max(120, lpEnd), t + Math.max(0.05, dur));
+        lp.Q.value = 1.1;
+
+        const bus = audio.createGain();
+        const peak = this._seGain(gainVal, chGain);
+        bus.gain.setValueAtTime(0.0001, t);
+        bus.gain.linearRampToValueAtTime(peak, t + 0.018);
+        bus.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+
+        lp.connect(bus);
+        bus.connect(dest);
+
+        const perVoice = 1 / freqs.length;
+        for (const f of freqs) {
+          const saw = audio.createOscillator();
+          const sg = audio.createGain();
+          saw.type = "sawtooth";
+          saw.frequency.setValueAtTime(f, t);
+          sg.gain.value = 0.55 * perVoice;
+          saw.connect(sg);
+          sg.connect(lp);
+          saw.start(t);
+          saw.stop(t + dur + 0.02);
+
+          const tri = audio.createOscillator();
+          const tg = audio.createGain();
+          tri.type = "triangle";
+          tri.frequency.setValueAtTime(f, t);
+          tg.gain.value = 0.45 * perVoice;
+          tri.connect(tg);
+          tg.connect(lp);
+          tri.start(t);
+          tri.stop(t + dur + 0.02);
+        }
+      } catch (_) {
+        // Ignore brass chord error
       }
     }
 
@@ -837,15 +1004,14 @@
       if (seGain <= 0.001) return;
       try {
         const vol = Math.max(0.05, Math.min(1.5, strength));
-        const pitchJitter = 0.95 + Math.random() * 0.10;
-        const freqJitter = 0.92 + Math.random() * 0.16;
+        const pj = 0.95 + Math.random() * 0.10;
+        const fj = 0.92 + Math.random() * 0.16;
 
-        // 1) Dry urea-resin tile click: dual short bandpass noise (12ms)
-        this._playNoiseBurst(3400 * freqJitter, 2.2, 0.012, 0.30 * vol, delay);
-        this._playNoiseBurst(5200 * freqJitter, 2.5, 0.012, 0.20 * vol, delay + 0.001);
-
-        // 2) Low felt mat thud (130 -> 58Hz, 45ms), no electronic triangle sweep
-        this._tone(130 * pitchJitter, 0.045, "sine", 0.22 * vol, delay, 58 * pitchJitter);
+        // Heavy mid-low body urea-resin tile strike + restrained high click
+        this._playNoiseBurst(1950 * fj, 1.7, 0.018, 0.34 * vol, delay, 1200);
+        this._playNoiseBurst(3600 * fj, 2.2, 0.011, 0.18 * vol, delay);
+        this._tone(460 * pj, 0.026, "triangle", 0.30 * vol, delay, 185 * pj, 1300);
+        this._tone(115 * pj, 0.068, "sine", 0.46 * vol, delay, 44 * pj);
       } catch (_) {
         // Ignore SFX errors
       }
@@ -855,51 +1021,39 @@
       this.tileSlap(0.98, 0);
     }
 
-    dealBatch(count = 4) {
-      const n = Math.max(1, Math.min(8, Math.round(count)));
-      for (let i = 0; i < n; i++) {
-        this.tileSlap(0.45 + i * 0.04, i * 0.032);
-      }
+    dealBatch(_count = 4) {
+      // Unified single crisp tile slap sound matching normal discard weight
+      this.tileSlap(0.98, 0);
     }
 
     tileSlam(strength = 1.25, delay = 0) {
-      const seGain = this.getEffectiveSeGain();
-      if (seGain <= 0.001) return;
-      const vol = Math.max(0.1, Math.min(1.8, strength));
-      const pitchJitter = 0.96 + Math.random() * 0.08;
-      const freqJitter = 0.94 + Math.random() * 0.12;
-      this._playNoiseBurst(3100 * freqJitter, 1.8, 0.022, 0.42 * vol, delay);
-      this._playNoiseBurst(4900 * freqJitter, 2.1, 0.018, 0.26 * vol, delay + 0.001);
-      this._tone(125 * pitchJitter, 0.075, "sine", 0.36 * vol, delay, 44 * pitchJitter);
+      this.tileSlap(strength, delay);
     }
 
     tileSlamAll() {
-      // Silenced per specification: tsumoImpact provides unified impact without burst spam
+      // Silenced: tsumoImpact provides unified impact without burst spam
     }
 
     diceBounce(speed = 1.0) {
       const amp = Math.max(0.02, Math.min(0.14, speed * 0.025));
       const jitter = 0.92 + Math.random() * 0.16;
-      this._playNoiseBurst(2800 * jitter, 2.8, 0.015, amp, 0);
-      this._tone(138 * jitter, 0.038, "sine", amp * 0.85, 0, 66);
+      this._playNoiseBurst(1420 * jitter, 2.0, 0.018, amp * 1.4, 0);
+      this._tone(580 * jitter, 0.024, "triangle", amp * 0.9, 0, 240, 1400);
+      this._tone(135 * jitter, 0.045, "sine", amp, 0, 54);
     }
 
     diceRoll() {
       const seGain = this.getEffectiveSeGain();
       if (seGain <= 0.001) return;
-      const offsets = [0, 0.055, 0.115, 0.185, 0.27, 0.37, 0.49];
+      const offsets = [0, 0.062, 0.128, 0.205, 0.295, 0.40, 0.52];
       offsets.forEach((d, idx) => {
-        const decay = Math.pow(0.84, idx);
-        const jitter = 0.92 + Math.random() * 0.16;
-        const centerFreq = (2200 + (idx % 3) * 480 + Math.random() * 440) * (1 - idx * 0.03);
-        const bpFreq = Math.max(2200, Math.min(3600, centerFreq * jitter));
-        // Decelerating hard resin/wood clack
-        this._playNoiseBurst(bpFreq, 2.7, 0.018, 0.20 * decay, d);
-        this._tone(1550 * jitter, 0.014, "sine", 0.055 * decay, d, 680);
-        // Dull mat thud as dice settles
-        if (idx >= offsets.length - 2) {
-          this._tone(140 * jitter, 0.048, "sine", 0.13 * decay, d + 0.002, 65);
-        }
+        const decay = Math.pow(0.86, idx);
+        const jitter = 0.93 + Math.random() * 0.14;
+        const bpFreq = (1150 + (idx % 3) * 180 + Math.random() * 160) * jitter;
+        // Heavy ivory body bounce + soft mat thud
+        this._playNoiseBurst(Math.max(1150, Math.min(1670, bpFreq)), 2.0, 0.022, 0.28 * decay, d);
+        this._tone(620 * jitter, 0.028, "triangle", 0.18 * decay, d, 240 * jitter, 1400);
+        this._tone(135 * jitter, 0.052, "sine", (idx >= offsets.length - 2 ? 0.22 : 0.12) * decay, d + 0.002, 54);
       });
     }
 
@@ -910,11 +1064,10 @@
     tsumoImpact() {
       const seGain = this.getEffectiveSeGain();
       if (seGain <= 0.001) return;
-      this._duckBgmBrief(0.15, 90, 0.35);
-      // Heavy felt table strike + crisp resin snap
-      this._playNoiseBurst(2600, 1.4, 0.03, 0.36, 0, 4400);
-      this._tone(240, 0.11, "triangle", 0.26, 0, 95, 420);
-      this._tone(115, 0.18, "sine", 0.42, 0, 34);
+      this._duckBgmBrief(0.14, 110, 0.35);
+      this._playNoiseBurst(2200, 1.3, 0.034, 0.56, 0, 3800);
+      this._tone(320, 0.09, "triangle", 0.44, 0, 110, 1100);
+      this._tone(110, 0.22, "sine", 0.62, 0, 30);
     }
 
     tsumo() {
@@ -931,19 +1084,19 @@
     resultStep(_stepIndex = 0) {
       const seGain = this.getEffectiveSeGain();
       if (seGain <= 0.001) return;
-      this._playNoiseBurst(900, 2.8, 0.016, 0.14, 0);
-      this._tone(155, 0.026, "sine", 0.08, 0, 78);
+      this._playNoiseBurst(950, 2.6, 0.016, 0.22, 0);
+      this._tone(165, 0.028, "sine", 0.13, 0, 80);
     }
 
     /**
-     * Calm, grounded fifth chord when the total han / rank box reveals.
+     * Calm, grounded fifth + subtle bronze resonance when the total han / rank box reveals.
      */
     resultRank() {
       const seGain = this.getEffectiveSeGain();
       if (seGain <= 0.001) return;
-      this._tone(146.83, 0.38, "triangle", 0.15, 0, 146.0, 640);
-      this._tone(220.0, 0.34, "triangle", 0.11, 0.015, 219.0, 700);
-      this._tone(293.66, 0.28, "sine", 0.055, 0.03, 292.0);
+      this._tone(146.83, 0.42, "triangle", 0.24, 0, 146.0, 1400);
+      this._tone(220.0, 0.38, "triangle", 0.18, 0.015, 219.0, 1500);
+      this._bellHit(293.66, 0.36, 0.11, 0.01);
     }
 
     /**
@@ -952,8 +1105,8 @@
     resultComplete() {
       const seGain = this.getEffectiveSeGain();
       if (seGain <= 0.001) return;
-      this._playNoiseBurst(1250, 2.6, 0.015, 0.11, 0);
-      this._tone(190, 0.038, "sine", 0.09, 0, 105);
+      this._playNoiseBurst(1250, 2.4, 0.015, 0.16, 0);
+      this._tone(190, 0.038, "sine", 0.13, 0, 105);
     }
 
     resultTick(accent = false) {
@@ -970,61 +1123,77 @@
       if (seGain <= 0.001) return;
 
       if (variant === "secret") {
-        this._duckBgm(1350);
-        this._playNoiseBurst(1200, 1.5, 0.16, 0.30, 0, 3400);
-        this._tone(118, 0.44, "sine", 0.38, 0, 30);
-        this._tone(82, 0.52, "sine", 0.30, 0, 28);
-        this._tone(146.83, 0.72, "triangle", 0.18, 0.02, 145.0, 720);
-        this._tone(220.0, 0.76, "sine", 0.14, 0.04, 219.0);
-        this._tone(329.63, 0.72, "sine", 0.09, 0.07, 328.0);
+        this._duckBgm(1750);
+        this._playNoiseBurst(380, 1.0, 0.34, 0.62, 0, 4600);
+        this._tone(110, 0.58, "sine", 0.58, 0, 28);
+        this._tone(73, 0.68, "sine", 0.52, 0, 26);
+        this._brassChord([73.42, 146.83, 220, 293.66, 329.63, 440, 587.33], 1.25, 0.30, 0.02, 4800, 1200);
+        this._bellHit(293.66, 1.05, 0.18, 0.02);
+        this._bellHit(587.33, 1.00, 0.16, 0.10);
+        this._bellHit(880.0, 1.05, 0.16, 0.18);
+        this._bellHit(1174.66, 1.15, 0.16, 0.26);
         return;
       }
 
-      if (variant === "san" || variant === "yakuman") {
-        this._duckBgm(1050);
-        this._playNoiseBurst(1600, 1.7, 0.12, 0.25, 0, 3600);
-        this._tone(130, 0.34, "sine", 0.30, 0, 38);
-        this._tone(146.83, 0.55, "triangle", 0.14, 0.015, 145.5, 680);
-        this._tone(220.0, 0.58, "sine", 0.12, 0.03, 219.0);
-        this._tone(440.0, 0.52, "sine", 0.08, 0.06, 438.0);
+      if (variant === "yakuman") {
+        this._duckBgm(1500);
+        this._playNoiseBurst(450, 1.1, 0.28, 0.56, 0, 3800);
+        this._tone(95, 0.55, "sine", 0.60, 0, 28);
+        this._brassChord([73.42, 146.83, 220, 293.66, 349.23, 440], 1.05, 0.28, 0.02, 4200, 1000);
+        this._bellHit(293.66, 0.90, 0.17, 0.02);
+        this._bellHit(587.33, 0.85, 0.15, 0.11);
+        this._bellHit(880.0, 0.95, 0.16, 0.20);
+        return;
+      }
+
+      if (variant === "san") {
+        this._duckBgm(1250);
+        this._playNoiseBurst(600, 1.2, 0.22, 0.52, 0, 4200);
+        this._tone(120, 0.42, "sine", 0.54, 0, 32);
+        this._brassChord([146.83, 220, 293.66, 349.23, 440], 0.78, 0.26, 0.02, 3800, 1100);
+        this._bellHit(440.0, 0.55, 0.14, 0.02);
+        this._bellHit(587.33, 0.62, 0.14, 0.10);
+        this._bellHit(880.0, 0.72, 0.15, 0.18);
         return;
       }
 
       if (variant === "kakan") {
-        this._duckBgm(750);
-        this._playNoiseBurst(1900, 1.9, 0.08, 0.24, 0, 3400);
-        this._tone(145, 0.24, "sine", 0.28, 0, 48);
-        this._tone(220.0, 0.36, "triangle", 0.14, 0.01, 218.0, 700);
-        this._tone(293.66, 0.38, "sine", 0.11, 0.025, 291.5);
+        this._duckBgm(1050);
+        // Stage 1 strike + Jazz Noir Dm9 chord
+        this._playNoiseBurst(900, 1.3, 0.14, 0.36, 0, 3600);
+        this._tone(146.83, 0.22, "sine", 0.40, 0, 110.0);
+        this._jazzChord([146.83, 220.0, 261.63, 329.63], 0.24, 0.30, 0.0);
+        // Stage 2 deep drop + rich 7-note Jazz Noir resolution + high bell
+        this._tone(73.42, 0.75, "sine", 0.50, 0.14, 72.8);
+        this._jazzChord([146.83, 220.0, 261.63, 329.63, 349.23, 392.0, 440.0], 0.88, 0.42, 0.14);
+        this._bellHit(587.33, 0.65, 0.14, 0.16);
         return;
       }
 
-      // Default light "kan" snap
-      this._duckBgm(500);
-      this._playNoiseBurst(2300, 2.0, 0.055, 0.20, 0, 3300);
-      this._tone(160, 0.16, "sine", 0.22, 0, 60);
-      this._tone(293.66, 0.22, "triangle", 0.11, 0.01, 291.0, 740);
-      this._tone(440.0, 0.24, "sine", 0.08, 0.02, 437.0);
+      // Default "kan" (4-tile Kan): Plan B Jazz Noir Dm11
+      this._duckBgm(650);
+      this._playNoiseBurst(1200, 1.5, 0.09, 0.30, 0, 3200);
+      this._tone(146.83, 0.34, "sine", 0.42, 0, 73.42);
+      this._jazzChord([146.83, 220.0, 261.63, 329.63, 349.23], 0.48, 0.36, 0.01);
     }
 
     playOsechinkoSlideSe() {
       const seGain = this.getEffectiveSeGain();
       if (seGain <= 0.001) return;
-      // Heavy stone/mahjong tray parting sweep
-      this._playNoiseBurst(380, 1.4, 0.24, 0.24, 0, 880);
-      this._tone(96, 0.22, "triangle", 0.15, 0, 56, 360);
+      this._playNoiseBurst(380, 1.2, 0.26, 0.38, 0, 960);
+      this._playNoiseBurst(1200, 1.8, 0.24, 0.34, 0.02, 3200);
+      this._tone(104, 0.25, "triangle", 0.26, 0, 54, 520);
     }
 
     playOsechinkoLockSe() {
       const seGain = this.getEffectiveSeGain();
       if (seGain <= 0.001) return;
-      this._duckBgmBrief(0.05, 120, 0.5);
-      // Heavy mechanical latch + stone seat + bronze chime
-      this._playNoiseBurst(2800, 2.2, 0.02, 0.34, 0);
-      this._tone(220, 0.12, "triangle", 0.22, 0, 78, 480);
-      this._tone(125, 0.24, "sine", 0.42, 0, 32);
-      this._tone(146.83, 0.56, "sine", 0.14, 0.015, 146.0);
-      this._tone(220.0, 0.48, "sine", 0.09, 0.03, 219.0);
+      this._duckBgmBrief(0.03, 120, 0.5);
+      this._playNoiseBurst(3200, 2.1, 0.022, 0.55, 0);
+      this._playNoiseBurst(6200, 2.4, 0.016, 0.42, 0);
+      this._tone(240, 0.13, "triangle", 0.36, 0, 72, 620);
+      this._tone(120, 0.26, "sine", 0.56, 0, 30);
+      this._bellHit(880, 0.24, 0.18, 0.005);
     }
   }
 

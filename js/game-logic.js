@@ -20,7 +20,7 @@
     D: { type: "D", order: 3 },
     E: { type: "E", order: 4 },
     F: { type: "F", order: 5 },
-    G: { type: "G", order: 6 }
+    G: { type: "G", order: -1 }
   };
 
   const THREE_MELDS = [
@@ -146,7 +146,7 @@
 
   /**
    * Shuffle all 52 tiles, take top 8 as initial hand (0% G for Round 0..24, guaranteed G on Round 25,
-   * 1/32 chance on Round 26+ at slot 0), and take `wallSize` tiles from the remaining 44 tiles as the wall.
+   * 1/32 chance on Round 26+ placed at a random slot), and take `wallSize` tiles as the wall.
    */
   function createRoundDeck(wallSize, round = 0, rng = Math.random) {
     let pool = buildShuffledBaseDeck(rng);
@@ -159,13 +159,13 @@
     const wall = remainingPool.slice(0, Math.min(wallSize, remainingPool.length));
 
     if (rawHand.length > 0) {
-      if (round === SECRET_START_ROUND) {
-        rawHand[0] = createTile("G", false);
-      } else if (round > SECRET_START_ROUND && rng() < SECRET_TILE_PROB) {
-        rawHand[0] = createTile("G", false);
+      const shouldSpawnG = round === SECRET_START_ROUND || (round > SECRET_START_ROUND && rng() < SECRET_TILE_PROB);
+      if (shouldSpawnG) {
+        const gIdx = Math.floor(rng() * rawHand.length);
+        rawHand[gIdx] = createTile("G", false);
       }
     }
-    return { hand: sortHand(rawHand), wall };
+    return { hand: sortHand(rawHand), rawHand: rawHand.slice(), wall };
   }
 
   function rollNkoDiceType(rng = Math.random) {
@@ -261,6 +261,13 @@
       }
     }
     return options;
+  }
+
+  function canDirectOsechinko(hand, confirmedMelds) {
+    if (confirmedMelds.length >= MAX_MELDS) return false;
+    const handCounts = countTileTypes(hand);
+    const need = countTileTypes(KAKAN_MELDS.OSECHINKO.tiles);
+    return ALL_TILE_TYPES.every((t) => handCounts[t] >= need[t]);
   }
 
   function scoreThreeMeldsPartition(handMelds, confirmedMelds, remainingWallCount, isRinshan = false, doraType = null) {
@@ -639,6 +646,7 @@
     removeTilesByType,
     getAvailableKans,
     getAvailableKakans,
+    canDirectOsechinko,
     scoreThreeMeldsPartition,
     buildInstantOsechinkoWin,
     findWinEvaluationWithShapeCheck,

@@ -96,7 +96,7 @@
   }
 
   /**
-   * Select Kan / Kakan action aggressively (prioritizes OSECHINKO > OCHINKO and preserves F while holding G).
+   * Select Kan / Kakan / Direct-OSECHINKO action aggressively (prioritizes OSECHINKO > OCHINKO and preserves F while holding G).
    */
   function chooseKanAction(hand, confirmedMelds, kanActions) {
     if (!kanActions || kanActions.length === 0) return null;
