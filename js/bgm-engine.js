@@ -92,6 +92,7 @@
 
       this.masterOut = null;
       this.bgmMasterGain = null;
+      this.bgmMuffleFilter = null;
       this.bgmFilter = null;
       this.bgmBus = null;
       this.padBus = null;
@@ -106,6 +107,7 @@
       this.currentBpm = 96;
 
       this.duckTimer = null;
+      this.isGameOverMuffled = false;
       this.isTearingDown = false;
       this.lifecycleBound = false;
 
@@ -202,7 +204,8 @@
     _syncBgmGain(rampSec = 0.05) {
       if (!this.bgmMasterGain || !this.ctx || this.isTearingDown) return;
       const now = this.ctx.currentTime;
-      this._safeTargetParam(this.bgmMasterGain.gain, this.getEffectiveBgmGain(), now, rampSec, 0, 1);
+      const target = this.isGameOverMuffled ? 0.0001 : this.getEffectiveBgmGain();
+      this._safeTargetParam(this.bgmMasterGain.gain, target, now, rampSec, 0, 1);
     }
 
     setChannelMuted(channel, muted) {
@@ -263,6 +266,7 @@
               this.masterOut.gain.setValueAtTime(0.78, now);
             } catch (_) {}
           }
+          this.unlock().catch(() => {});
         }
       });
     }
@@ -329,6 +333,10 @@
       if (this.bgmFilter) {
         try { this.bgmFilter.disconnect(); } catch (_) {}
         this.bgmFilter = null;
+      }
+      if (this.bgmMuffleFilter) {
+        try { this.bgmMuffleFilter.disconnect(); } catch (_) {}
+        this.bgmMuffleFilter = null;
       }
       if (this.bgmMasterGain) {
         try { this.bgmMasterGain.disconnect(); } catch (_) {}
@@ -602,14 +610,23 @@
 
         this.bgmMasterGain = ctx.createGain();
         this.bgmMasterGain.gain.setValueAtTime(0.0001, now);
-        this.bgmMasterGain.gain.linearRampToValueAtTime(targetGain, now + 0.18);
+        if (!this.isGameOverMuffled) {
+          this.bgmMasterGain.gain.linearRampToValueAtTime(targetGain, now + 0.18);
+        }
         this.bgmMasterGain.connect(masterOut);
+
+        this.bgmMuffleFilter = ctx.createBiquadFilter();
+        this.bgmMuffleFilter.type = "lowpass";
+        const openFreq = Math.min(18000, this.bgmMuffleFilter.frequency.maxValue || 18000);
+        this.bgmMuffleFilter.frequency.value = this.isGameOverMuffled ? 320 : openFreq;
+        this.bgmMuffleFilter.Q.value = 0.7;
+        this.bgmMuffleFilter.connect(this.bgmMasterGain);
 
         this.bgmFilter = ctx.createBiquadFilter();
         this.bgmFilter.type = "lowshelf";
         this.bgmFilter.frequency.value = 110;
         this.bgmFilter.gain.value = this.isFinalPhase ? 5.5 : 0.0;
-        this.bgmFilter.connect(this.bgmMasterGain);
+        this.bgmFilter.connect(this.bgmMuffleFilter);
 
         this.bgmBus = ctx.createGain();
         this.bgmBus.gain.value = 0.72;
@@ -635,16 +652,51 @@
       }
     }
 
+    onGameOver() {
+      this.isGameOverMuffled = true;
+      if (this.duckTimer) {
+        window.clearTimeout(this.duckTimer);
+        this.duckTimer = null;
+      }
+      if (!this.ctx || this.isTearingDown) return;
+      const now = this.ctx.currentTime;
+      if (this.bgmMuffleFilter) {
+        const curFreq = Number.isFinite(this.bgmMuffleFilter.frequency.value)
+          ? Math.max(80, Math.min(20000, this.bgmMuffleFilter.frequency.value))
+          : 18000;
+        this.bgmMuffleFilter.frequency.cancelScheduledValues(now);
+        this.bgmMuffleFilter.frequency.setValueAtTime(curFreq, now);
+        this.bgmMuffleFilter.frequency.exponentialRampToValueAtTime(320, now + 0.9);
+      }
+      if (this.bgmMasterGain) {
+        const curGain = Number.isFinite(this.bgmMasterGain.gain.value)
+          ? Math.max(0.0001, Math.min(1, this.bgmMasterGain.gain.value))
+          : 0.2;
+        this.bgmMasterGain.gain.cancelScheduledValues(now);
+        this.bgmMasterGain.gain.setValueAtTime(curGain, now);
+        this.bgmMasterGain.gain.exponentialRampToValueAtTime(0.0001, now + 1.2);
+      }
+    }
+
     onGameReset() {
       if (this.isTearingDown) return;
+      this.isGameOverMuffled = false;
       if (this.duckTimer) {
         window.clearTimeout(this.duckTimer);
         this.duckTimer = null;
       }
       this.setFinalPhase(false);
+      if (this.bgmMuffleFilter && this.ctx) {
+        const now = this.ctx.currentTime;
+        const openFreq = Math.min(18000, this.bgmMuffleFilter.frequency.maxValue || 18000);
+        this._safeTargetParam(this.bgmMuffleFilter.frequency, openFreq, now, 0.12, 80, openFreq);
+      }
       this._syncBgmGain(0.08);
       if (!this.bgmStarted || (this.ctx && this.ctx.state !== "running")) {
         this.unlock().catch(() => {});
+      } else if (this.bgmStarted && this.schedulerId === null && this.ctx) {
+        this.nextNoteTime = this.ctx.currentTime + 0.06;
+        this._startScheduler();
       }
     }
 
@@ -664,22 +716,43 @@
       }
     }
 
+    _duckBgmBrief(depth = 0.12, holdMs = 100, recoverSec = 0.25) {
+      const target = this.getEffectiveBgmGain();
+      if (!this.bgmMasterGain || !this.ctx || this.isTearingDown || this.isGameOverMuffled || target <= 0.0005) {
+        return;
+      }
+      const now = this.ctx.currentTime;
+      const ducked = Math.max(0.0001, target * Math.max(0.01, Math.min(0.95, depth)));
+      this._safeTargetParam(this.bgmMasterGain.gain, ducked, now, 0.012, 0.0001, 1);
+      if (this.duckTimer) window.clearTimeout(this.duckTimer);
+      const tc = Math.max(0.03, recoverSec / 3);
+      this.duckTimer = window.setTimeout(() => {
+        this.duckTimer = null;
+        if (this.bgmMasterGain && this.ctx && !this.isTearingDown && !this.isGameOverMuffled) {
+          const t = this.ctx.currentTime;
+          this._safeTargetParam(this.bgmMasterGain.gain, this.getEffectiveBgmGain(), t, tc, 0, 1);
+        }
+      }, Math.max(20, holdMs));
+    }
+
     _duckBgm(durationMs = 1300) {
       const target = this.getEffectiveBgmGain();
-      if (!this.bgmMasterGain || !this.ctx || this.isTearingDown || target <= 0.0005) return;
+      if (!this.bgmMasterGain || !this.ctx || this.isTearingDown || this.isGameOverMuffled || target <= 0.0005) {
+        return;
+      }
       const now = this.ctx.currentTime;
       this._safeTargetParam(this.bgmMasterGain.gain, target * 0.38, now, 0.04, 0, 1);
       if (this.duckTimer) window.clearTimeout(this.duckTimer);
       this.duckTimer = window.setTimeout(() => {
         this.duckTimer = null;
-        if (this.bgmMasterGain && this.ctx && !this.isTearingDown) {
+        if (this.bgmMasterGain && this.ctx && !this.isTearingDown && !this.isGameOverMuffled) {
           const t = this.ctx.currentTime;
           this._safeTargetParam(this.bgmMasterGain.gain, this.getEffectiveBgmGain(), t, 0.18, 0, 1);
         }
       }, durationMs);
     }
 
-    _tone(freq, duration, type = "triangle", gainVal = 0.14, delay = 0, endFreq = null) {
+    _tone(freq, duration, type = "triangle", gainVal = 0.14, delay = 0, endFreq = null, lpFreq = 0) {
       const chGain = this.getEffectiveSeGain();
       if (chGain <= 0.001) return;
       try {
@@ -696,9 +769,18 @@
           osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), now + duration);
         }
         gain.gain.setValueAtTime(0.0001, now);
-        gain.gain.linearRampToValueAtTime(scaledGain, now + 0.012);
+        gain.gain.linearRampToValueAtTime(scaledGain, now + Math.min(0.012, duration * 0.25));
         gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
-        osc.connect(gain);
+        if (lpFreq > 0) {
+          const lp = audio.createBiquadFilter();
+          lp.type = "lowpass";
+          lp.frequency.setValueAtTime(lpFreq, now);
+          lp.Q.value = 0.8;
+          osc.connect(lp);
+          lp.connect(gain);
+        } else {
+          osc.connect(gain);
+        }
         gain.connect(dest);
         osc.start(now);
         osc.stop(now + duration + 0.02);
@@ -707,73 +789,63 @@
       }
     }
 
+    _playNoiseBurst(freq, q, duration, gainVal, delay = 0, endFreq = null) {
+      const chGain = this.getEffectiveSeGain();
+      if (chGain <= 0.001) return;
+      try {
+        const audio = this._ensureCtx();
+        const dest = this._getMasterOut(audio);
+        if (!audio || !dest) return;
+        const t = audio.currentTime + delay;
+        if (!this.noiseCache || this.noiseCache.sampleRate !== audio.sampleRate) {
+          this.noiseCache = createNoiseBuffer(audio, 0.35);
+        }
+        const src = audio.createBufferSource();
+        src.buffer = this.noiseCache;
+        const bp = audio.createBiquadFilter();
+        bp.type = "bandpass";
+        bp.frequency.setValueAtTime(freq, t);
+        if (endFreq !== null) {
+          bp.frequency.exponentialRampToValueAtTime(Math.max(80, endFreq), t + duration);
+        }
+        bp.Q.value = q;
+        const ng = audio.createGain();
+        ng.gain.setValueAtTime(0.0001, t);
+        ng.gain.linearRampToValueAtTime(Math.max(0.0002, gainVal * chGain), t + Math.min(0.004, duration * 0.2));
+        ng.gain.exponentialRampToValueAtTime(0.0001, t + duration);
+        src.connect(bp);
+        bp.connect(ng);
+        ng.connect(dest);
+        src.start(t);
+        src.stop(t + duration + 0.015);
+      } catch (_) {
+        // Ignore noise burst error
+      }
+    }
+
     roundBell() {
       const seGain = this.getEffectiveSeGain();
       if (seGain <= 0.001) return;
       // Low bronze bell + solemn resonance for ROUND 20+ start
       this._tone(130.81, 0.95, "sine", 0.24, 0.0, 129.5);
-      this._tone(196.0, 0.72, "triangle", 0.12, 0.01, 194.5);
-      this._tone(392.0, 0.48, "sine", 0.06, 0.02, 390.0);
+      this._tone(196.0, 0.72, "triangle", 0.12, 0.01, 194.5, 680);
+      this._tone(392.0, 0.48, "sine", 0.055, 0.02, 390.0);
     }
 
     tileSlap(strength = 1.0, delay = 0) {
       const seGain = this.getEffectiveSeGain();
       if (seGain <= 0.001) return;
       try {
-        const audio = this._ensureCtx();
-        const dest = this._getMasterOut(audio);
-        if (!audio || !dest) return;
-        const t = audio.currentTime + delay;
-        const vol = Math.max(0.05, Math.min(1.5, strength)) * seGain;
+        const vol = Math.max(0.05, Math.min(1.5, strength));
+        const pitchJitter = 0.95 + Math.random() * 0.10;
+        const freqJitter = 0.92 + Math.random() * 0.16;
 
-        if (!this.noiseCache || this.noiseCache.sampleRate !== audio.sampleRate) {
-          this.noiseCache = createNoiseBuffer(audio, 0.25);
-        }
+        // 1) Dry urea-resin tile click: dual short bandpass noise (12ms)
+        this._playNoiseBurst(3400 * freqJitter, 2.2, 0.012, 0.30 * vol, delay);
+        this._playNoiseBurst(5200 * freqJitter, 2.5, 0.012, 0.20 * vol, delay + 0.001);
 
-        // 1) Crisp ivory/urea-resin click transient
-        const noise = audio.createBufferSource();
-        noise.buffer = this.noiseCache;
-        const bp = audio.createBiquadFilter();
-        bp.type = "bandpass";
-        bp.frequency.setValueAtTime(3250, t);
-        bp.Q.value = 1.65;
-        const ng = audio.createGain();
-        ng.gain.setValueAtTime(0.0001, t);
-        ng.gain.linearRampToValueAtTime(0.32 * vol, t + 0.002);
-        ng.gain.exponentialRampToValueAtTime(0.0001, t + 0.022);
-        noise.connect(bp);
-        bp.connect(ng);
-        ng.connect(dest);
-        noise.start(t);
-        noise.stop(t + 0.028);
-
-        // 2) Sharp hard-body knock overtone
-        const snapOsc = audio.createOscillator();
-        const snapGain = audio.createGain();
-        snapOsc.type = "triangle";
-        snapOsc.frequency.setValueAtTime(2150, t);
-        snapOsc.frequency.exponentialRampToValueAtTime(760, t + 0.024);
-        snapGain.gain.setValueAtTime(0.0001, t);
-        snapGain.gain.linearRampToValueAtTime(0.24 * vol, t + 0.0015);
-        snapGain.gain.exponentialRampToValueAtTime(0.0001, t + 0.026);
-        snapOsc.connect(snapGain);
-        snapGain.connect(dest);
-        snapOsc.start(t);
-        snapOsc.stop(t + 0.03);
-
-        // 3) Firm felt mat thud
-        const thudOsc = audio.createOscillator();
-        const thudGain = audio.createGain();
-        thudOsc.type = "sine";
-        thudOsc.frequency.setValueAtTime(175, t);
-        thudOsc.frequency.exponentialRampToValueAtTime(72, t + 0.055);
-        thudGain.gain.setValueAtTime(0.0001, t);
-        thudGain.gain.linearRampToValueAtTime(0.22 * vol, t + 0.003);
-        thudGain.gain.exponentialRampToValueAtTime(0.0001, t + 0.062);
-        thudOsc.connect(thudGain);
-        thudGain.connect(dest);
-        thudOsc.start(t);
-        thudOsc.stop(t + 0.068);
+        // 2) Low felt mat thud (130 -> 58Hz, 45ms), no electronic triangle sweep
+        this._tone(130 * pitchJitter, 0.045, "sine", 0.22 * vol, delay, 58 * pitchJitter);
       } catch (_) {
         // Ignore SFX errors
       }
@@ -793,126 +865,95 @@
     tileSlam(strength = 1.25, delay = 0) {
       const seGain = this.getEffectiveSeGain();
       if (seGain <= 0.001) return;
-      try {
-        const audio = this._ensureCtx();
-        const dest = this._getMasterOut(audio);
-        if (!audio || !dest) return;
-        const t = audio.currentTime + delay;
-        const vol = Math.max(0.1, Math.min(1.8, strength)) * seGain;
-
-        if (!this.noiseCache || this.noiseCache.sampleRate !== audio.sampleRate) {
-          this.noiseCache = createNoiseBuffer(audio, 0.25);
-        }
-
-        // 1) Razor-sharp urea-resin strike transient
-        const noise = audio.createBufferSource();
-        noise.buffer = this.noiseCache;
-        const bp = audio.createBiquadFilter();
-        bp.type = "bandpass";
-        bp.frequency.setValueAtTime(3450, t);
-        bp.Q.value = 1.4;
-        const ng = audio.createGain();
-        ng.gain.setValueAtTime(0.0001, t);
-        ng.gain.linearRampToValueAtTime(0.46 * vol, t + 0.0015);
-        ng.gain.exponentialRampToValueAtTime(0.0001, t + 0.028);
-        noise.connect(bp);
-        bp.connect(ng);
-        ng.connect(dest);
-        noise.start(t);
-        noise.stop(t + 0.034);
-
-        // 2) Hard body wood/tile crack
-        const snapOsc = audio.createOscillator();
-        const snapGain = audio.createGain();
-        snapOsc.type = "triangle";
-        snapOsc.frequency.setValueAtTime(2050, t);
-        snapOsc.frequency.exponentialRampToValueAtTime(520, t + 0.03);
-        snapGain.gain.setValueAtTime(0.0001, t);
-        snapGain.gain.linearRampToValueAtTime(0.34 * vol, t + 0.0015);
-        snapGain.gain.exponentialRampToValueAtTime(0.0001, t + 0.034);
-        snapOsc.connect(snapGain);
-        snapGain.connect(dest);
-        snapOsc.start(t);
-        snapOsc.stop(t + 0.038);
-
-        // 3) Deep heavy felt table thump
-        const thudOsc = audio.createOscillator();
-        const thudGain = audio.createGain();
-        thudOsc.type = "sine";
-        thudOsc.frequency.setValueAtTime(150, t);
-        thudOsc.frequency.exponentialRampToValueAtTime(46, t + 0.082);
-        thudGain.gain.setValueAtTime(0.0001, t);
-        thudGain.gain.linearRampToValueAtTime(0.42 * vol, t + 0.002);
-        thudGain.gain.exponentialRampToValueAtTime(0.0001, t + 0.09);
-        thudOsc.connect(thudGain);
-        thudGain.connect(dest);
-        thudOsc.start(t);
-        thudOsc.stop(t + 0.096);
-      } catch (_) {
-        // Ignore SFX errors
-      }
+      const vol = Math.max(0.1, Math.min(1.8, strength));
+      const pitchJitter = 0.96 + Math.random() * 0.08;
+      const freqJitter = 0.94 + Math.random() * 0.12;
+      this._playNoiseBurst(3100 * freqJitter, 1.8, 0.022, 0.42 * vol, delay);
+      this._playNoiseBurst(4900 * freqJitter, 2.1, 0.018, 0.26 * vol, delay + 0.001);
+      this._tone(125 * pitchJitter, 0.075, "sine", 0.36 * vol, delay, 44 * pitchJitter);
     }
 
     tileSlamAll() {
-      const offsets = [0.0, 0.022, 0.044, 0.068, 0.095];
-      offsets.forEach((d, idx) => {
-        this.tileSlam(0.95 + idx * 0.1, d);
-      });
+      // Silenced per specification: tsumoImpact provides unified impact without burst spam
     }
 
     diceBounce(speed = 1.0) {
-      const amp = Math.max(0.02, Math.min(0.14, speed * 0.022));
-      this._tone(340 + Math.random() * 140, 0.045, "triangle", amp, 0, 145);
+      const amp = Math.max(0.02, Math.min(0.14, speed * 0.025));
+      const jitter = 0.92 + Math.random() * 0.16;
+      this._playNoiseBurst(2800 * jitter, 2.8, 0.015, amp, 0);
+      this._tone(138 * jitter, 0.038, "sine", amp * 0.85, 0, 66);
     }
 
     diceRoll() {
-      const offsets = [0, 0.08, 0.17, 0.27, 0.38, 0.50, 0.63];
+      const seGain = this.getEffectiveSeGain();
+      if (seGain <= 0.001) return;
+      const offsets = [0, 0.055, 0.115, 0.185, 0.27, 0.37, 0.49];
       offsets.forEach((d, idx) => {
-        this._tone(480 + (idx % 3) * 120, 0.04, "square", 0.06, d, 250);
+        const decay = Math.pow(0.84, idx);
+        const jitter = 0.92 + Math.random() * 0.16;
+        const centerFreq = (2200 + (idx % 3) * 480 + Math.random() * 440) * (1 - idx * 0.03);
+        const bpFreq = Math.max(2200, Math.min(3600, centerFreq * jitter));
+        // Decelerating hard resin/wood clack
+        this._playNoiseBurst(bpFreq, 2.7, 0.018, 0.20 * decay, d);
+        this._tone(1550 * jitter, 0.014, "sine", 0.055 * decay, d, 680);
+        // Dull mat thud as dice settles
+        if (idx >= offsets.length - 2) {
+          this._tone(140 * jitter, 0.048, "sine", 0.13 * decay, d + 0.002, 65);
+        }
       });
     }
 
     diceLand() {
-      this._tone(740, 0.11, "triangle", 0.13, 0, 988);
-      this._tone(1174, 0.18, "triangle", 0.1, 0.05);
+      // Landing thud integrated into diceRoll()
+    }
+
+    tsumoImpact() {
+      const seGain = this.getEffectiveSeGain();
+      if (seGain <= 0.001) return;
+      this._duckBgmBrief(0.15, 90, 0.35);
+      // Heavy felt table strike + crisp resin snap
+      this._playNoiseBurst(2600, 1.4, 0.03, 0.36, 0, 4400);
+      this._tone(240, 0.11, "triangle", 0.26, 0, 95, 420);
+      this._tone(115, 0.18, "sine", 0.42, 0, 34);
     }
 
     tsumo() {
-      this._tone(523.25, 0.14, "triangle", 0.15, 0);
-      this._tone(659.25, 0.14, "triangle", 0.15, 0.09);
-      this._tone(783.99, 0.18, "triangle", 0.16, 0.18);
-      this._tone(1046.5, 0.36, "triangle", 0.18, 0.27);
+      // Silenced: replaced by tsumoImpact()
     }
 
     gameover() {
-      this._tone(293.66, 0.26, "sawtooth", 0.11, 0, 220);
-      this._tone(220, 0.46, "sawtooth", 0.11, 0.24, 146.83);
+      // Silenced: handled softly by onGameOver() BGM muffle & fade
     }
 
     /**
-     * Ascending crisp step tone for each revealed yaku row in the result modal.
+     * Chic fixed-pitch watch/wood tick for each revealed yaku row in the result modal.
      */
-    resultStep(stepIndex = 0) {
-      const freq = 580 * Math.pow(1.075, Math.min(Math.max(0, stepIndex), 8));
-      this._tone(freq, 0.065, "triangle", 0.075, 0);
-      this._tone(freq * 1.5, 0.05, "sine", 0.035, 0.01);
+    resultStep(_stepIndex = 0) {
+      const seGain = this.getEffectiveSeGain();
+      if (seGain <= 0.001) return;
+      this._playNoiseBurst(900, 2.8, 0.016, 0.14, 0);
+      this._tone(155, 0.026, "sine", 0.08, 0, 78);
     }
 
     /**
-     * Deeper confirmation chord when the total han / rank box reveals.
+     * Calm, grounded fifth chord when the total han / rank box reveals.
      */
     resultRank() {
-      this._tone(440, 0.16, "triangle", 0.11, 0);
-      this._tone(659.25, 0.18, "triangle", 0.10, 0.015);
-      this._tone(880, 0.24, "sine", 0.09, 0.03);
+      const seGain = this.getEffectiveSeGain();
+      if (seGain <= 0.001) return;
+      this._tone(146.83, 0.38, "triangle", 0.15, 0, 146.0, 640);
+      this._tone(220.0, 0.34, "triangle", 0.11, 0.015, 219.0, 700);
+      this._tone(293.66, 0.28, "sine", 0.055, 0.03, 292.0);
     }
 
     /**
-     * Crisp completion chime when tile recovery, score box, and NEXT reveal.
+     * Minimal calm dry tap when tile recovery, score box, and NEXT reveal.
      */
     resultComplete() {
-      this._tone(783.99, 0.12, "triangle", 0.085, 0);
-      this._tone(1046.5, 0.22, "sine", 0.09, 0.04);
+      const seGain = this.getEffectiveSeGain();
+      if (seGain <= 0.001) return;
+      this._playNoiseBurst(1250, 2.6, 0.015, 0.11, 0);
+      this._tone(190, 0.038, "sine", 0.09, 0, 105);
     }
 
     resultTick(accent = false) {
@@ -924,63 +965,66 @@
     }
 
     playCutinSe(variant = "kan") {
+      if (variant === "tsumo") return;
       const seGain = this.getEffectiveSeGain();
       if (seGain <= 0.001) return;
-      this._duckBgm(variant === "tsumo" ? 880 : 1280);
 
-      try {
-        const audio = this._ensureCtx();
-        const dest = this._getMasterOut(audio);
-        if (!audio || !dest) return;
-        const t = audio.currentTime;
-
-        if (!this.noiseCache || this.noiseCache.sampleRate !== audio.sampleRate) {
-          this.noiseCache = createNoiseBuffer(audio, 0.25);
-        }
-
-        // Sharp metallic slash noise sweep
-        const slash = audio.createBufferSource();
-        slash.buffer = this.noiseCache;
-        const bp = audio.createBiquadFilter();
-        bp.type = "bandpass";
-        bp.frequency.setValueAtTime(1800, t);
-        bp.frequency.exponentialRampToValueAtTime(4200, t + 0.11);
-        bp.Q.value = 2.0;
-        const sg = audio.createGain();
-        sg.gain.setValueAtTime(0.0001, t);
-        sg.gain.linearRampToValueAtTime(0.32 * seGain, t + 0.006);
-        sg.gain.exponentialRampToValueAtTime(0.0001, t + 0.13);
-        slash.connect(bp);
-        bp.connect(sg);
-        sg.connect(dest);
-        slash.start(t);
-        slash.stop(t + 0.14);
-      } catch (_) {
-        // Ignore noise slash error
+      if (variant === "secret") {
+        this._duckBgm(1350);
+        this._playNoiseBurst(1200, 1.5, 0.16, 0.30, 0, 3400);
+        this._tone(118, 0.44, "sine", 0.38, 0, 30);
+        this._tone(82, 0.52, "sine", 0.30, 0, 28);
+        this._tone(146.83, 0.72, "triangle", 0.18, 0.02, 145.0, 720);
+        this._tone(220.0, 0.76, "sine", 0.14, 0.04, 219.0);
+        this._tone(329.63, 0.72, "sine", 0.09, 0.07, 328.0);
+        return;
       }
 
-      // Heavy sub-bass drop
-      this._tone(140, 0.36, "sawtooth", 0.26, 0, 36);
-      this._tone(92, 0.42, "sine", 0.30, 0, 34);
-
-      if (variant === "tsumo") {
-        this._tone(587.33, 0.18, "triangle", 0.20, 0.01, 587.33);
-        this._tone(880.0, 0.34, "sawtooth", 0.14, 0.02, 876.0);
-        this._tone(1174.66, 0.42, "sine", 0.14, 0.05, 1174.66);
-      } else if (variant === "secret" || variant === "yakuman") {
-        this._tone(220.0, 0.65, "sawtooth", 0.20, 0.02, 218.0);
-        this._tone(440.0, 0.72, "triangle", 0.18, 0.04, 442.0);
-        this._tone(659.25, 0.76, "sine", 0.16, 0.07, 659.25);
-        this._tone(987.77, 0.85, "sine", 0.15, 0.10, 987.77);
-      } else if (variant === "san") {
-        this._tone(293.66, 0.55, "sawtooth", 0.18, 0.02, 290.0);
-        this._tone(587.33, 0.62, "triangle", 0.18, 0.05, 587.33);
-        this._tone(880.0, 0.68, "sine", 0.14, 0.09, 880.0);
-      } else {
-        // Kan / Kakan metallic strike
-        this._tone(329.63, 0.32, "triangle", 0.18, 0.01, 326.0);
-        this._tone(659.25, 0.38, "sine", 0.13, 0.03, 656.0);
+      if (variant === "san" || variant === "yakuman") {
+        this._duckBgm(1050);
+        this._playNoiseBurst(1600, 1.7, 0.12, 0.25, 0, 3600);
+        this._tone(130, 0.34, "sine", 0.30, 0, 38);
+        this._tone(146.83, 0.55, "triangle", 0.14, 0.015, 145.5, 680);
+        this._tone(220.0, 0.58, "sine", 0.12, 0.03, 219.0);
+        this._tone(440.0, 0.52, "sine", 0.08, 0.06, 438.0);
+        return;
       }
+
+      if (variant === "kakan") {
+        this._duckBgm(750);
+        this._playNoiseBurst(1900, 1.9, 0.08, 0.24, 0, 3400);
+        this._tone(145, 0.24, "sine", 0.28, 0, 48);
+        this._tone(220.0, 0.36, "triangle", 0.14, 0.01, 218.0, 700);
+        this._tone(293.66, 0.38, "sine", 0.11, 0.025, 291.5);
+        return;
+      }
+
+      // Default light "kan" snap
+      this._duckBgm(500);
+      this._playNoiseBurst(2300, 2.0, 0.055, 0.20, 0, 3300);
+      this._tone(160, 0.16, "sine", 0.22, 0, 60);
+      this._tone(293.66, 0.22, "triangle", 0.11, 0.01, 291.0, 740);
+      this._tone(440.0, 0.24, "sine", 0.08, 0.02, 437.0);
+    }
+
+    playOsechinkoSlideSe() {
+      const seGain = this.getEffectiveSeGain();
+      if (seGain <= 0.001) return;
+      // Heavy stone/mahjong tray parting sweep
+      this._playNoiseBurst(380, 1.4, 0.24, 0.24, 0, 880);
+      this._tone(96, 0.22, "triangle", 0.15, 0, 56, 360);
+    }
+
+    playOsechinkoLockSe() {
+      const seGain = this.getEffectiveSeGain();
+      if (seGain <= 0.001) return;
+      this._duckBgmBrief(0.05, 120, 0.5);
+      // Heavy mechanical latch + stone seat + bronze chime
+      this._playNoiseBurst(2800, 2.2, 0.02, 0.34, 0);
+      this._tone(220, 0.12, "triangle", 0.22, 0, 78, 480);
+      this._tone(125, 0.24, "sine", 0.42, 0, 32);
+      this._tone(146.83, 0.56, "sine", 0.14, 0.015, 146.0);
+      this._tone(220.0, 0.48, "sine", 0.09, 0.03, 219.0);
     }
   }
 

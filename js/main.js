@@ -138,6 +138,8 @@
     diceOverlay: document.getElementById("diceOverlay"),
     diceBannerTitle: document.getElementById("diceBannerTitle"),
     diceCube: document.getElementById("diceCube"),
+    osechinkoIntroOverlay: document.getElementById("osechinkoIntroOverlay"),
+    osechinkoIntroStage: document.getElementById("osechinkoIntroStage"),
     cutinOverlay: document.getElementById("cutinOverlay"),
     cutinRomaji: document.getElementById("cutinRomaji"),
     roundClearModal: document.getElementById("roundClearModal"),
@@ -404,7 +406,6 @@
         if (wasSkipped) {
           dom.diceCube.style.transition = "none";
           dom.diceCube.style.transform = `rotateX(${finalRx}deg) rotateY(${finalRy}deg)`;
-          if (state.runId === runId) SoundFX.diceLand();
         }
         dom.diceOverlay.classList.remove("active", "landed", "mode-dora", "mode-rinshan");
         resolve(resultType);
@@ -419,7 +420,6 @@
       landTimer = window.setTimeout(() => {
         if (settled || state.runId !== runId) return;
         dom.diceOverlay.classList.add("landed");
-        SoundFX.diceLand();
       }, landMs);
 
       doneTimer = window.setTimeout(() => {
@@ -447,7 +447,9 @@
 
       if (renderer) renderer.triggerShake(variant === "kan" ? 0.72 : 1.0, 0.36);
 
-      SoundFX.playCutinSe(variant);
+      if (!isTsumoFast) {
+        SoundFX.playCutinSe(variant);
+      }
 
       const durationMs = isTsumoFast ? 940 : 1320;
       window.setTimeout(() => {
@@ -455,6 +457,72 @@
         resolve();
       }, durationMs);
     });
+  }
+
+  async function playOsechinkoIntro(runId = state.runId) {
+    if (state.runId !== runId || !dom.osechinkoIntroOverlay || !dom.osechinkoIntroStage) return;
+
+    const cleanup = () => {
+      dom.osechinkoIntroOverlay.classList.remove("active", "phase-split", "phase-drop", "phase-lock");
+      dom.osechinkoIntroStage.innerHTML = "";
+    };
+
+    dom.osechinkoIntroStage.innerHTML = "";
+    const flash = document.createElement("div");
+    flash.className = "osechinko-intro-flash";
+
+    const row = document.createElement("div");
+    row.className = "osechinko-intro-row";
+    row.appendChild(createTileElement("F", "tile-lg", "", state.doraType === "F"));
+
+    const insertSlot = document.createElement("div");
+    insertSlot.className = "osechinko-insert-slot";
+    const goldSlit = document.createElement("div");
+    goldSlit.className = "osechinko-gold-slit";
+    const dropWrap = document.createElement("div");
+    dropWrap.className = "osechinko-drop-g";
+    dropWrap.appendChild(createTileElement("G", "tile-lg", "", state.doraType === "G"));
+    insertSlot.appendChild(goldSlit);
+    insertSlot.appendChild(dropWrap);
+    row.appendChild(insertSlot);
+
+    for (const type of ["C", "D", "E"]) {
+      row.appendChild(createTileElement(type, "tile-lg", "", state.doraType === type));
+    }
+
+    dom.osechinkoIntroStage.appendChild(flash);
+    dom.osechinkoIntroStage.appendChild(row);
+
+    dom.osechinkoIntroOverlay.classList.remove("active", "phase-split", "phase-drop", "phase-lock");
+    void dom.osechinkoIntroOverlay.offsetWidth;
+    dom.osechinkoIntroOverlay.classList.add("active");
+
+    if (!(await waitPausableMs(180, runId))) {
+      cleanup();
+      return;
+    }
+    dom.osechinkoIntroOverlay.classList.add("phase-split");
+    SoundFX.playOsechinkoSlideSe();
+
+    if (!(await waitPausableMs(280, runId))) {
+      cleanup();
+      return;
+    }
+    dom.osechinkoIntroOverlay.classList.add("phase-drop");
+
+    if (!(await waitPausableMs(160, runId))) {
+      cleanup();
+      return;
+    }
+    dom.osechinkoIntroOverlay.classList.add("phase-lock");
+    SoundFX.playOsechinkoLockSe();
+    if (renderer) renderer.triggerShake(1.05, 0.34);
+
+    if (!(await waitPausableMs(260, runId))) {
+      cleanup();
+      return;
+    }
+    cleanup();
   }
 
   async function startRound(wallSize, runId = state.runId) {
@@ -542,6 +610,9 @@
     dom.gameOverModal.classList.remove("open");
     dom.diceOverlay.classList.remove("active", "landed", "mode-dora", "mode-rinshan");
     dom.cutinOverlay.classList.remove("active", "secret", "yakuman", "tsumo-fast");
+    if (dom.osechinkoIntroOverlay) {
+      dom.osechinkoIntroOverlay.classList.remove("active", "phase-split", "phase-drop", "phase-lock");
+    }
     dom.roundSplash.classList.remove("active", "high-round");
 
     SoundFX.onGameReset();
@@ -572,6 +643,9 @@
     dom.actionPopup.classList.remove("open");
     dom.diceOverlay.classList.remove("active", "landed", "mode-dora", "mode-rinshan");
     dom.cutinOverlay.classList.remove("active", "secret", "yakuman", "tsumo-fast");
+    if (dom.osechinkoIntroOverlay) {
+      dom.osechinkoIntroOverlay.classList.remove("active", "phase-split", "phase-drop", "phase-lock");
+    }
     dom.roundSplash.classList.remove("active", "high-round");
     dom.titleScreen.classList.add("open");
 
@@ -648,11 +722,15 @@
     state.melds[kakanOption.targetMeldIndex] = { ...kakanOption.toMeld, rinshanFlags: nextFlags };
     renderAll(null);
 
-    const variant = kakanOption.toMeld.isSecret ? "secret" : "kan";
-    await playCutIn(kakanOption.toMeld.romaji, variant, runId);
-    if (state.runId !== runId) return;
-
     if (kakanOption.toMeld.id === "OSECHINKO") {
+      await playOsechinkoIntro(runId);
+      if (state.runId !== runId) return;
+
+      await playCutIn(kakanOption.toMeld.romaji, "secret", runId);
+      if (state.runId !== runId) return;
+
+      if (!(await waitPausableMs(240, runId))) return;
+
       state.actions = {
         winEval: buildInstantOsechinkoWin(state.melds[kakanOption.targetMeldIndex]),
         kanActions: []
@@ -661,6 +739,10 @@
       await handleTsumo(runId, { isInstantOsechinko: true });
       return;
     }
+
+    const variant = kakanOption.toMeld.isSecret ? "secret" : "kakan";
+    await playCutIn(kakanOption.toMeld.romaji, variant, runId);
+    if (state.runId !== runId) return;
 
     const bonusType = await playNkoDice("RINSHAN", null, runId);
     if (state.runId !== runId) return;
@@ -699,14 +781,7 @@
         preview.appendChild(createTileElement(t, "tile-xs", "", state.doraType === t));
       }
 
-      const info = document.createElement("div");
-      info.className = "choice-info";
-      const suffix = item.kind === "kakan" ? " UPGRADE" : "";
-      const hanDisp = meld.isSecretYakuman ? "YAKUMAN" : `${HAN_MARK}${meld.han}`;
-      info.textContent = `${hanDisp}${suffix}`;
-
       btn.appendChild(preview);
-      btn.appendChild(info);
       btn.addEventListener("click", () => {
         if (item.kind === "kakan") {
           executeKakan(item, state.runId);
@@ -735,12 +810,11 @@
       // Stage 1: Trigger TSUMO cut-in simultaneously with slamming the rightmost winning tile
       const onSingleImpact = () => {
         if (state.runId !== runId) return;
-        SoundFX.tileSlam(1.25);
+        SoundFX.tsumoImpact();
         if (renderer) renderer.triggerShake(0.48, 0.16);
       };
       const onRestImpact = () => {
         if (state.runId !== runId) return;
-        SoundFX.tileSlamAll();
         if (renderer) renderer.triggerShake(0.74, 0.22);
       };
 
@@ -800,9 +874,6 @@
       await playCutIn("YAKUMAN", "yakuman", runId);
       if (state.runId !== runId) return;
       playedCutin = true;
-    }
-    if (!playedCutin && !isInstantOsechinko) {
-      SoundFX.tsumo();
     }
 
     showRoundClearModal({
@@ -1144,7 +1215,7 @@
   function showGameOverModal() {
     state.phase = "gameOver";
     renderHUD();
-    SoundFX.gameover();
+    SoundFX.onGameOver();
     dom.overTotalScore.textContent = state.totalScore.toLocaleString();
     dom.overClearedRounds.textContent = String(state.clearedRounds);
     dom.gameOverModal.classList.add("open");

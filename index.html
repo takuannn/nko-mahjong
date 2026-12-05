@@ -583,6 +583,7 @@
       font-family: inherit;
       display: flex;
       align-items: center;
+      justify-content: center;
       gap: 10px;
       background: rgba(255, 255, 255, 0.05);
       border: 1px solid rgba(255, 255, 255, 0.18);
@@ -1168,6 +1169,160 @@
     .cutin-overlay.yakuman .cutin-romaji {
       color: #fde047;
       text-shadow: 0 0 12px #ffffff, 0 0 28px #ff1e1e, 0 8px 18px rgba(0, 0, 0, 0.95);
+    }
+
+    /* OSECHINKO Pre-Cutin Intro Overlay */
+    .osechinko-intro-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 125;
+      pointer-events: none;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      background: radial-gradient(circle at center, rgba(16, 12, 6, 0.72) 0%, rgba(2, 6, 5, 0.88) 78%);
+      backdrop-filter: blur(4px);
+      opacity: 0;
+      transition: opacity 0.14s ease;
+    }
+
+    .osechinko-intro-overlay.active {
+      display: flex;
+      opacity: 1;
+    }
+
+    .osechinko-intro-stage {
+      --intro-tile-w: clamp(44px, 10vw, 68px);
+      --intro-tile-h: clamp(60px, 13.5vw, 92px);
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px 30px;
+      border-radius: 14px;
+    }
+
+    .osechinko-intro-overlay.phase-lock .osechinko-intro-stage {
+      animation: osechinkoLockShake 0.24s cubic-bezier(0.25, 1, 0.3, 1) forwards;
+    }
+
+    .osechinko-intro-row {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      position: relative;
+      z-index: 2;
+    }
+
+    .osechinko-intro-row .tile {
+      width: var(--intro-tile-w);
+      height: var(--intro-tile-h);
+      transition: box-shadow 0.2s ease, transform 0.2s ease, filter 0.2s ease;
+    }
+
+    .osechinko-intro-row .tile .tile-glyph-svg {
+      width: calc(var(--intro-tile-w) * 0.76);
+      height: calc(var(--intro-tile-w) * 0.76);
+    }
+
+    .osechinko-insert-slot {
+      position: relative;
+      width: 0;
+      height: var(--intro-tile-h);
+      margin: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: visible;
+      transition: width 0.24s cubic-bezier(0.22, 1, 0.36, 1), margin 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .osechinko-intro-overlay.phase-split .osechinko-insert-slot {
+      width: var(--intro-tile-w);
+      margin: 0 2px;
+    }
+
+    .osechinko-gold-slit {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: 4px;
+      height: 112%;
+      transform: translate(-50%, -50%) scaleY(0.2);
+      border-radius: 999px;
+      background: linear-gradient(180deg, transparent 0%, #fde047 22%, #fffbeb 50%, #f59e0b 78%, transparent 100%);
+      box-shadow: 0 0 18px rgba(250, 204, 21, 0.9), 0 0 38px rgba(245, 158, 11, 0.65);
+      opacity: 0;
+      transition: opacity 0.16s ease, transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), width 0.24s ease;
+    }
+
+    .osechinko-intro-overlay.phase-split .osechinko-gold-slit {
+      opacity: 1;
+      width: 10px;
+      transform: translate(-50%, -50%) scaleY(1);
+    }
+
+    .osechinko-intro-overlay.phase-lock .osechinko-gold-slit {
+      opacity: 0;
+    }
+
+    .osechinko-drop-g {
+      position: relative;
+      z-index: 3;
+      opacity: 0;
+      transform: translateY(-76px) scale(1.22);
+      transition: transform 0.15s cubic-bezier(0.18, 0.88, 0.32, 1), opacity 0.10s ease;
+    }
+
+    .osechinko-intro-overlay.phase-drop .osechinko-drop-g {
+      opacity: 1;
+      transform: translateY(0) scale(1.06);
+    }
+
+    .osechinko-intro-overlay.phase-lock .osechinko-drop-g {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
+
+    .osechinko-intro-overlay.phase-lock .osechinko-intro-row .tile {
+      box-shadow: 0 0 18px rgba(250, 204, 21, 0.55), 0 0 32px rgba(34, 211, 238, 0.35), 0 8px 18px rgba(0, 0, 0, 0.65);
+    }
+
+    .osechinko-intro-flash {
+      position: absolute;
+      inset: -40px -60px;
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(255, 251, 235, 0.95) 0%, rgba(250, 204, 21, 0.55) 38%, rgba(34, 211, 238, 0.22) 65%, transparent 78%);
+      opacity: 0;
+      transform: scale(0.4);
+      pointer-events: none;
+      z-index: 4;
+    }
+
+    .osechinko-intro-overlay.phase-lock .osechinko-intro-flash {
+      animation: osechinkoFlash 0.34s ease-out forwards;
+    }
+
+    @keyframes osechinkoFlash {
+      0%   { opacity: 0.95; transform: scale(0.55); }
+      45%  { opacity: 0.72; transform: scale(1.18); }
+      100% { opacity: 0;    transform: scale(1.55); }
+    }
+
+    @keyframes osechinkoLockShake {
+      0%   { transform: translate3d(0, 0, 0) scale(1.03); }
+      25%  { transform: translate3d(-5px, 3px, 0) scale(0.99); }
+      55%  { transform: translate3d(4px, -3px, 0) scale(1.01); }
+      80%  { transform: translate3d(-2px, 1px, 0) scale(1); }
+      100% { transform: translate3d(0, 0, 0) scale(1); }
+    }
+
+    @media (max-height: 500px) and (orientation: landscape) {
+      .osechinko-intro-stage {
+        --intro-tile-w: clamp(38px, 8vw, 54px);
+        --intro-tile-h: clamp(52px, 11vw, 74px);
+      }
     }
 
     /* Modals */
@@ -1952,7 +2107,7 @@
         padding: 10px 14px;
         gap: 6px 12px;
         display: grid;
-        grid-template-columns: 1.05fr 0.95fr;
+        grid-template-columns: minmax(180px, 0.72fr) 1.28fr;
         align-items: start;
         overflow: hidden;
       }
@@ -1976,7 +2131,7 @@
         grid-column: 1;
         display: flex;
         flex-direction: column;
-        gap: 5px;
+        gap: 4px;
         max-height: calc(96dvh - 82px);
         overflow-y: auto;
         min-width: 0;
@@ -1987,12 +2142,12 @@
       }
 
       #roundClearModal .result-row {
-        padding: 4px 10px;
+        padding: 3px 8px;
       }
 
       #roundClearModal .result-yaku-name,
       #roundClearModal .result-row-right {
-        font-size: 0.76rem;
+        font-size: 0.72rem;
       }
 
       #roundClearModal .osechinko-showcase {
@@ -2017,26 +2172,26 @@
       }
 
       #clearRankBox .rank-headline {
-        font-size: 0.95rem;
+        font-size: 1.08rem;
       }
 
       #clearWallCalc {
         padding: 14px 10px 6px;
-        font-size: 0.82rem;
+        font-size: 0.92rem;
         gap: 8px;
       }
 
       #clearWallCalc .wall-num-before,
       #clearWallCalc .wall-num-after {
-        font-size: 1.02rem;
+        font-size: 1.16rem;
       }
 
       #clearWallCalc .wall-plus {
-        font-size: 0.72rem;
+        font-size: 0.76rem;
       }
 
       #clearWallCalc .wall-max-tag {
-        font-size: 0.60rem;
+        font-size: 0.62rem;
       }
 
       #clearScoreBox {
@@ -2045,11 +2200,11 @@
       }
 
       #clearScoreBox .score-row-label {
-        font-size: 0.72rem;
+        font-size: 0.76rem;
       }
 
       #clearScoreBox .score-row-val {
-        font-size: 0.88rem;
+        font-size: 0.98rem;
       }
 
       #clearScoreBox .score-row.total-row {
@@ -2057,13 +2212,13 @@
       }
 
       #clearScoreBox .score-row.total-row .score-row-val {
-        font-size: 0.98rem;
+        font-size: 1.12rem;
       }
 
       #btnNextRound {
-        height: 36px;
+        height: 40px;
         padding: 0 14px;
-        font-size: 0.9rem;
+        font-size: 0.98rem;
       }
 
       #menuModal .modal-card.menu-card {
@@ -2240,6 +2395,11 @@
         <div class="dice-face dice-face-F"><svg class="dice-face-svg tile-F" viewBox="0 0 120 120" aria-hidden="true"><use href="#tile-glyph-F"></use></svg></div>
       </div>
     </div>
+  </div>
+
+  <!-- OSECHINKO Pre-Cutin Intro Overlay -->
+  <div class="osechinko-intro-overlay" id="osechinkoIntroOverlay" aria-hidden="true">
+    <div class="osechinko-intro-stage" id="osechinkoIntroStage"></div>
   </div>
 
   <!-- Cut-in Overlay -->

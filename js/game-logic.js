@@ -5,7 +5,7 @@
    * Pure Mahjong-like solo game logic (Final Balance Specification).
    * - Initial hand 8 + Wall 12 (Total 20), Max cap 32 wall / 40 total -> -1 per clear down to floor 12 wall / 20 total at Round 20.
    * - Recovery curve (added to remaining wall): +10 / +11 / +13 / +16 / +20 / +25.
-   * - Tenho removed; G appears as 1st initial hand tile with 1/64 chance from Round 20+.
+   * - Tenho removed; G is guaranteed on Round 25 and has 1/32 chance on Round 26+ (slot 0).
    * - Forming 3 valid melds always permits Tsumo (no 1-han binding block); OSECHINKO Kakan wins immediately.
    */
 
@@ -72,8 +72,8 @@
   const MAX_MELDS = 3;
   const ROUND_BONUS_PER_ROUND = 300;
   const OVERHEAL_POINTS_PER_TILE = 1000;
-  const SECRET_START_ROUND = 20;
-  const SECRET_TILE_PROB = 1 / 64;
+  const SECRET_START_ROUND = 25;
+  const SECRET_TILE_PROB = 1 / 32;
   const OSECHINKO_WALL_BONUS = 25;
 
   let nextUid = 1;
@@ -145,8 +145,8 @@
   }
 
   /**
-   * Shuffle all 52 tiles, take top 8 as initial hand (with 1/64 secret G on slot 0 from Round 20+),
-   * and take `wallSize` tiles from the remaining 44 tiles as the wall.
+   * Shuffle all 52 tiles, take top 8 as initial hand (0% G for Round 0..24, guaranteed G on Round 25,
+   * 1/32 chance on Round 26+ at slot 0), and take `wallSize` tiles from the remaining 44 tiles as the wall.
    */
   function createRoundDeck(wallSize, round = 0, rng = Math.random) {
     let pool = buildShuffledBaseDeck(rng);
@@ -158,8 +158,12 @@
     const remainingPool = pool.slice(INITIAL_HAND_SIZE);
     const wall = remainingPool.slice(0, Math.min(wallSize, remainingPool.length));
 
-    if (round >= SECRET_START_ROUND && rawHand.length > 0 && rng() < SECRET_TILE_PROB) {
-      rawHand[0] = createTile("G", false);
+    if (rawHand.length > 0) {
+      if (round === SECRET_START_ROUND) {
+        rawHand[0] = createTile("G", false);
+      } else if (round > SECRET_START_ROUND && rng() < SECRET_TILE_PROB) {
+        rawHand[0] = createTile("G", false);
+      }
     }
     return { hand: sortHand(rawHand), wall };
   }
