@@ -169,10 +169,11 @@
       this.tsumoRevealAnim = null;
 
       this.isPortrait = false;
+      this.hasMelds = false;
       this.lastViewState = null;
 
-      this.baseCamPos = { x: 0.45, y: 10.0, z: 12.6 };
-      this.baseCamTarget = { x: 0.45, y: 0.0, z: 1.1 };
+      this.baseCamPos = { x: 0.0, y: 10.0, z: 12.6 };
+      this.baseCamTarget = { x: 0.0, y: 0.0, z: 0.85 };
       this.shakeTimeLeft = 0;
       this.shakeDuration = 0.40;
       this.shakeIntensity = 1.0;
@@ -337,7 +338,7 @@
       this.camera.aspect = aspect;
       this.camera.updateProjectionMatrix();
 
-      const targetX = this.isPortrait ? 0.0 : 0.45;
+      const targetX = 0.0;
       const targetZ = this.isPortrait ? 0.55 : 0.85;
       const reqHalfW = this.isPortrait ? 6.55 : 8.55;
       const reqHalfH = this.isPortrait ? 6.75 : 6.15;
@@ -376,7 +377,7 @@
       const h = this.container.clientHeight || window.innerHeight;
       if (!w || !h) return;
 
-      let handCenterX = this.isPortrait ? 0.0 : -1.15;
+      let handCenterX = (!this.isPortrait && this.hasMelds) ? -0.45 : 0.0;
       if (this.handMeshes.length > 0) {
         let minX = Infinity;
         let maxX = -Infinity;
@@ -651,7 +652,7 @@
 
       const scale = this.isPortrait ? 0.44 : 0.56;
       const pitch = TILE_W * scale * 1.05;
-      const startX = -((totalStacks - 1) * pitch) * 0.5 + (this.isPortrait ? 0.0 : -0.35);
+      const startX = -((totalStacks - 1) * pitch) * 0.5;
       const wallZ = this.isPortrait ? -5.35 : -5.45;
       const layerH = TILE_D * scale;
 
@@ -697,6 +698,7 @@
       }
 
       const doraType = viewState.doraType;
+      this.hasMelds = Boolean(viewState.melds && viewState.melds.length > 0);
       const drawTargets = viewState.animateDrawUids !== undefined
         ? viewState.animateDrawUids
         : (viewState.animateDrawUid || null);
@@ -747,7 +749,7 @@
         preserveDrawnGap || (lastDrawnUid !== null && lastTile && lastTile.uid === lastDrawnUid)
       );
       const gapOffset = hasDrawnGap ? TILE_W * 0.44 : 0;
-      const centerShiftX = this.isPortrait ? 0.0 : -1.15;
+      const centerShiftX = (!this.isPortrait && this.hasMelds) ? -0.45 : 0.0;
 
       const baseY = standingBaseY(STAND_TILT_X);
       const baseZ = 5.05;
@@ -882,7 +884,7 @@
       const colSpacing = TILE_W * scale * 1.07;
       const rowSpacing = TILE_H * scale * 1.07;
       const colsPerRow = 6;
-      const centerShiftX = this.isPortrait ? 0.0 : -0.85;
+      const centerShiftX = 0.0;
       const startX = -((colsPerRow - 1) * colSpacing) * 0.5 + centerShiftX;
       const startZ = this.isPortrait ? -3.15 : -1.25;
       const flatY = (TILE_D * scale) * 0.5;
@@ -928,8 +930,8 @@
       const hFlat = TILE_H * scale;
       const gap = 0.045;
 
-      const anchorRightX = this.isPortrait ? 5.65 : 8.25;
-      const baseZ = this.isPortrait ? 2.95 : 4.65;
+      const anchorRightX = this.isPortrait ? 5.65 : 7.10;
+      const baseZ = this.isPortrait ? 2.95 : 4.35;
       const rowStepZ = -(hFlat * 1.14);
 
       for (let mIdx = 0; mIdx < melds.length; mIdx++) {

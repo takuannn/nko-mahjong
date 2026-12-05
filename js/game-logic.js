@@ -4,9 +4,9 @@
   /**
    * Pure Mahjong-like solo game logic (Final Balance Specification).
    * - Initial hand 8 + Wall 12 (Total 20), Max cap 32 wall / 40 total -> -1 per clear down to floor 12 wall / 20 total at Round 20.
-   * - Recovery curve (added to remaining wall): +9 / +10 / +12 / +15 / +19 / +24.
+   * - Recovery curve (added to remaining wall): +10 / +11 / +13 / +16 / +20 / +25.
    * - Tenho removed; G appears as 1st initial hand tile with 1/64 chance from Round 20+.
-   * - Forming 3 valid melds always permits Tsumo (no 1-han binding block).
+   * - Forming 3 valid melds always permits Tsumo (no 1-han binding block); OSECHINKO Kakan wins immediately.
    */
 
   const TILE_TYPES = ["A", "B", "C", "D", "E", "F"];
@@ -27,7 +27,8 @@
     { id: "UNKO",   tiles: ["A", "D", "E"], romaji: "UNKO",   han: 1, size: 3 },
     { id: "MANKO",  tiles: ["B", "D", "E"], romaji: "MANKO",  han: 0, size: 3 },
     { id: "CHINKO", tiles: ["C", "D", "E"], romaji: "CHINKO", han: 0, size: 3 },
-    { id: "UNCHI",  tiles: ["A", "D", "C"], romaji: "UNCHI",  han: 1, size: 3 }
+    { id: "UNCHI",  tiles: ["A", "D", "C"], romaji: "UNCHI",  han: 1, size: 3 },
+    { id: "OSECHI", tiles: ["F", "G", "C"], romaji: "OSECHI", han: 2, size: 3 }
   ];
 
   const KAN_MELDS = [
@@ -58,7 +59,8 @@
     MANMAN: "MANMAN",
     OMANMAN: "MANMAN",
     CHINCHIN: "CHINCHIN",
-    OCHINCHIN: "CHINCHIN"
+    OCHINCHIN: "CHINCHIN",
+    OSECHI: "OSECHI"
   };
 
   const SAN_ALLOWED_GROUPS = new Set(["UNKO", "MANKO", "CHINKO", "UNCHI"]);
@@ -72,7 +74,7 @@
   const OVERHEAL_POINTS_PER_TILE = 1000;
   const SECRET_START_ROUND = 20;
   const SECRET_TILE_PROB = 1 / 64;
-  const OSECHINKO_WALL_BONUS = 24;
+  const OSECHINKO_WALL_BONUS = 25;
 
   let nextUid = 1;
 
@@ -114,21 +116,21 @@
 
   function evaluateHanTier(totalHan) {
     if (totalHan >= 13) {
-      return { rankName: "YAKUMAN", points: 36000, wallBonus: 24, isYakuman: true };
+      return { rankName: "YAKUMAN", points: 36000, wallBonus: 25, isYakuman: true };
     }
     if (totalHan >= 11) {
-      return { rankName: "SANBAIMAN", points: 24000, wallBonus: 19, isYakuman: false };
+      return { rankName: "SANBAIMAN", points: 24000, wallBonus: 20, isYakuman: false };
     }
     if (totalHan >= 8) {
-      return { rankName: "BAIMAN", points: 16000, wallBonus: 15, isYakuman: false };
+      return { rankName: "BAIMAN", points: 16000, wallBonus: 16, isYakuman: false };
     }
     if (totalHan >= 6) {
-      return { rankName: "HANEMAN", points: 12000, wallBonus: 12, isYakuman: false };
+      return { rankName: "HANEMAN", points: 12000, wallBonus: 13, isYakuman: false };
     }
     if (totalHan >= 4) {
-      return { rankName: "MANGAN", points: 8000, wallBonus: 10, isYakuman: false };
+      return { rankName: "MANGAN", points: 8000, wallBonus: 11, isYakuman: false };
     }
-    return { rankName: "", points: 4000, wallBonus: 9, isYakuman: false };
+    return { rankName: "", points: 4000, wallBonus: 10, isYakuman: false };
   }
 
   function buildShuffledBaseDeck(rng = Math.random) {
@@ -429,6 +431,39 @@
     };
   }
 
+  function buildInstantOsechinkoWin(osechinkoMeld) {
+    const meld = osechinkoMeld || { ...KAKAN_MELDS.OSECHINKO };
+    return {
+      allMelds: [meld],
+      bonuses: [
+        {
+          kind: "secret_yakuman",
+          tiles: ["F", "G", "C", "D", "E"],
+          label: "SECRET YAKUMAN",
+          romaji: "OSECHINKO",
+          han: 0,
+          hanText: "YAKUMAN"
+        }
+      ],
+      baseHan: 13,
+      nonDoraHan: 13,
+      isValidWin: true,
+      doraCount: 0,
+      totalHan: 13,
+      rankName: "YAKUMAN",
+      totalPoints: 36000,
+      totalWallBonus: OSECHINKO_WALL_BONUS,
+      isYakuman: true,
+      isKazoeYakuman: false,
+      hasOsechinko: true,
+      isSan: false,
+      sanName: "",
+      sanBase: "",
+      sanCutinText: "",
+      sanAudioKey: ""
+    };
+  }
+
   function findWinEvaluationWithShapeCheck(hand, confirmedMelds, remainingWallCount, isRinshan = false, doraType = null) {
     const cleanHand = hand.filter(Boolean);
     const needed = MAX_MELDS - confirmedMelds.length;
@@ -437,17 +472,13 @@
     }
 
     const counts = countTileTypes(cleanHand);
-    if (counts.G > 0) {
-      return { best: null, hasCompletedShape: false };
-    }
-
     const currentMelds = [];
     let best = null;
     let hasCompletedShape = false;
 
     function canSubtract(cnt, meldDef) {
       const req = countTileTypes(meldDef.tiles);
-      for (const t of TILE_TYPES) {
+      for (const t of ALL_TILE_TYPES) {
         if (cnt[t] < req[t]) return false;
       }
       return true;
@@ -455,6 +486,7 @@
 
     function search(startIdx, remainMelds) {
       if (remainMelds === 0) {
+        if (ALL_TILE_TYPES.some((t) => counts[t] !== 0)) return;
         hasCompletedShape = true;
         const candidate = scoreThreeMeldsPartition(
           currentMelds,
@@ -604,6 +636,7 @@
     getAvailableKans,
     getAvailableKakans,
     scoreThreeMeldsPartition,
+    buildInstantOsechinkoWin,
     findWinEvaluationWithShapeCheck,
     findBestWinEvaluation,
     isHandTenpai,

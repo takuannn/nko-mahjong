@@ -776,8 +776,10 @@
       justify-content: center;
       gap: 0;
       width: 100%;
+      flex-shrink: 0;
       padding: 6px 2px 4px;
-      overflow: hidden;
+      overflow-x: hidden;
+      overflow-y: visible;
     }
 
     .tile.tile-result-hand {
@@ -1196,6 +1198,7 @@
     .modal-card {
       width: min(680px, 100%);
       max-height: 90vh;
+      max-height: 92dvh;
       overflow-y: auto;
       background: linear-gradient(180deg, #0c1915 0%, #070e0c 100%);
       border: 1px solid rgba(212, 175, 87, 0.36);
@@ -1205,6 +1208,16 @@
       display: flex;
       flex-direction: column;
       gap: 14px;
+    }
+
+    .modal-card > * {
+      flex-shrink: 0;
+    }
+
+    .result-col-left,
+    .result-col-right,
+    .menu-col-right {
+      display: contents;
     }
 
     .modal-card.menu-card {
@@ -1898,10 +1911,22 @@
     }
 
     @media (max-height: 500px) {
-      .hud-corner.top-left { top: 6px; left: 8px; }
-      .hud-corner.top-right { top: 6px; right: 8px; }
-      .hud-corner.bottom-left { bottom: 6px; left: 8px; }
-      .hud-corner.bottom-right { bottom: 6px; right: 8px; }
+      .hud-corner.top-left {
+        top: calc(6px + env(safe-area-inset-top, 0px));
+        left: calc(8px + env(safe-area-inset-left, 0px));
+      }
+      .hud-corner.top-right {
+        top: calc(6px + env(safe-area-inset-top, 0px));
+        right: calc(8px + env(safe-area-inset-right, 0px));
+      }
+      .hud-corner.bottom-left {
+        bottom: calc(6px + env(safe-area-inset-bottom, 0px));
+        left: calc(8px + env(safe-area-inset-left, 0px));
+      }
+      .hud-corner.bottom-right {
+        bottom: calc(6px + env(safe-area-inset-bottom, 0px));
+        right: calc(8px + env(safe-area-inset-right, 0px));
+      }
       .hud-card { padding: 5px 9px; gap: 8px; }
       .hud-value { font-size: 0.96rem; }
       .dora-slot { min-width: 28px; min-height: 36px; }
@@ -1914,6 +1939,181 @@
       .action-popup { padding: 0; }
       .action-popup.open { grid-auto-columns: minmax(76px, 1fr); gap: 7px; }
       .popup-btn, .popup-skip { height: 38px; min-width: 76px; padding: 0 12px; font-size: 0.86rem; }
+    }
+
+    @media (max-height: 500px) and (orientation: landscape) {
+      .modal-backdrop {
+        padding: 6px calc(8px + env(safe-area-inset-right, 0px)) 6px calc(8px + env(safe-area-inset-left, 0px));
+      }
+
+      #roundClearModal .modal-card {
+        width: min(760px, 96vw);
+        max-height: 96dvh;
+        padding: 10px 14px;
+        gap: 6px 12px;
+        display: grid;
+        grid-template-columns: 1.05fr 0.95fr;
+        align-items: start;
+        overflow: hidden;
+      }
+
+      #clearRoundLabel {
+        grid-column: 1 / -1;
+        font-size: 0.78rem;
+        margin: 0;
+      }
+
+      #clearHandStrip {
+        grid-column: 1 / -1;
+        padding: 2px 0;
+      }
+
+      #roundClearModal .tile.tile-result-hand {
+        width: clamp(17px, calc((100% - 28px) / var(--hand-tile-count, 9)), 28px);
+      }
+
+      #roundClearModal .result-col-left {
+        grid-column: 1;
+        display: flex;
+        flex-direction: column;
+        gap: 5px;
+        max-height: calc(96dvh - 82px);
+        overflow-y: auto;
+        min-width: 0;
+      }
+
+      #roundClearModal .result-melds {
+        gap: 4px;
+      }
+
+      #roundClearModal .result-row {
+        padding: 4px 10px;
+      }
+
+      #roundClearModal .result-yaku-name,
+      #roundClearModal .result-row-right {
+        font-size: 0.76rem;
+      }
+
+      #roundClearModal .osechinko-showcase {
+        padding: 10px;
+        gap: 5px;
+      }
+
+      #roundClearModal .osechinko-title {
+        font-size: 1.35rem;
+      }
+
+      #roundClearModal .result-col-right {
+        grid-column: 2;
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        min-width: 0;
+      }
+
+      #clearRankBox {
+        padding: 6px 10px;
+      }
+
+      #clearRankBox .rank-headline {
+        font-size: 0.95rem;
+      }
+
+      #clearWallCalc {
+        padding: 14px 10px 6px;
+        font-size: 0.82rem;
+        gap: 8px;
+      }
+
+      #clearWallCalc .wall-num-before,
+      #clearWallCalc .wall-num-after {
+        font-size: 1.02rem;
+      }
+
+      #clearWallCalc .wall-plus {
+        font-size: 0.72rem;
+      }
+
+      #clearWallCalc .wall-max-tag {
+        font-size: 0.60rem;
+      }
+
+      #clearScoreBox {
+        padding: 6px 10px;
+        gap: 4px;
+      }
+
+      #clearScoreBox .score-row-label {
+        font-size: 0.72rem;
+      }
+
+      #clearScoreBox .score-row-val {
+        font-size: 0.88rem;
+      }
+
+      #clearScoreBox .score-row.total-row {
+        padding-top: 4px;
+      }
+
+      #clearScoreBox .score-row.total-row .score-row-val {
+        font-size: 0.98rem;
+      }
+
+      #btnNextRound {
+        height: 36px;
+        padding: 0 14px;
+        font-size: 0.9rem;
+      }
+
+      #menuModal .modal-card.menu-card {
+        width: min(640px, 94vw);
+        max-height: 94dvh;
+        padding: 10px 16px;
+        gap: 8px 16px;
+        overflow: hidden;
+        display: grid;
+        grid-template-columns: 1.15fr 0.85fr;
+        align-items: start;
+      }
+
+      #menuModal .modal-title {
+        grid-column: 1 / -1;
+        font-size: 1.0rem;
+      }
+
+      #menuModal .menu-audio-section {
+        grid-column: 1;
+        padding: 8px 12px;
+        gap: 6px;
+      }
+
+      #menuModal .menu-col-right {
+        grid-column: 2;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        min-width: 0;
+      }
+
+      #menuModal .menu-section {
+        padding: 8px 12px;
+        gap: 6px;
+      }
+
+      #menuModal .menu-btn-stack {
+        gap: 6px;
+      }
+
+      #menuModal .menu-action-btn {
+        padding: 7px 12px;
+        font-size: 0.82rem;
+      }
+
+      #menuModal .menu-confirm-box {
+        padding: 8px 10px;
+        gap: 6px;
+      }
     }
   </style>
 </head>
@@ -2054,14 +2254,18 @@
     <div class="modal-card">
       <div class="clear-round-header" id="clearRoundLabel">ROUND 0</div>
       <div class="clear-hand-strip" id="clearHandStrip"></div>
-      <div class="result-melds" id="clearMeldList"></div>
-      <div class="result-melds" id="clearBonusList"></div>
-      <div class="result-rank-box" id="clearRankBox">
-        <div class="val rank-headline" id="clearTotalHan">&#9830;&#xFE0E;0</div>
+      <div class="result-col-left">
+        <div class="result-melds" id="clearMeldList"></div>
+        <div class="result-melds" id="clearBonusList"></div>
       </div>
-      <div class="wall-calc" id="clearWallCalc"></div>
-      <div class="result-score-box" id="clearScoreBox"></div>
-      <button class="btn-primary" id="btnNextRound" type="button">NEXT</button>
+      <div class="result-col-right">
+        <div class="result-rank-box" id="clearRankBox">
+          <div class="val rank-headline" id="clearTotalHan">&#9830;&#xFE0E;0</div>
+        </div>
+        <div class="wall-calc" id="clearWallCalc"></div>
+        <div class="result-score-box" id="clearScoreBox"></div>
+        <button class="btn-primary" id="btnNextRound" type="button">NEXT</button>
+      </div>
     </div>
   </div>
 
@@ -2094,7 +2298,7 @@
         <button class="btn-hud" id="btnMenuClose" type="button" style="padding:6px 12px;font-size:0.82rem;">CLOSE</button>
       </h2>
 
-      <div class="menu-section">
+      <div class="menu-section menu-audio-section">
         <div class="audio-row">
           <span class="audio-label">MASTER</span>
           <button class="btn-mute" id="btnMuteMaster" type="button" aria-label="Mute Master">
@@ -2121,24 +2325,26 @@
         </div>
       </div>
 
-      <div class="menu-section">
-        <div class="menu-row">
-          <span>EFFECTS</span>
-          <button class="btn-toggle-fx" id="btnToggleEffects" type="button">ON</button>
+      <div class="menu-col-right">
+        <div class="menu-section">
+          <div class="menu-row">
+            <span>EFFECTS</span>
+            <button class="btn-toggle-fx" id="btnToggleEffects" type="button">ON</button>
+          </div>
         </div>
-      </div>
 
-      <div class="menu-confirm-box menu-game-only" id="menuConfirmBox">
-        <div id="menuConfirmText" style="font-size:0.9rem;font-weight:700;color:#fbd5d2;">Proceed with this action?</div>
-        <div class="menu-confirm-actions">
-          <button class="btn-hud" id="btnMenuConfirmNo" type="button" style="padding:6px 14px;font-size:0.82rem;">CANCEL</button>
-          <button class="btn-primary retry" id="btnMenuConfirmYes" type="button" style="padding:6px 14px;font-size:0.82rem;">CONFIRM</button>
+        <div class="menu-confirm-box menu-game-only" id="menuConfirmBox">
+          <div id="menuConfirmText" style="font-size:0.9rem;font-weight:700;color:#fbd5d2;">Proceed with this action?</div>
+          <div class="menu-confirm-actions">
+            <button class="btn-hud" id="btnMenuConfirmNo" type="button" style="padding:6px 14px;font-size:0.82rem;">CANCEL</button>
+            <button class="btn-primary retry" id="btnMenuConfirmYes" type="button" style="padding:6px 14px;font-size:0.82rem;">CONFIRM</button>
+          </div>
         </div>
-      </div>
 
-      <div class="menu-btn-stack menu-game-only">
-        <button class="menu-action-btn danger" id="btnMenuRestart" type="button">RESTART</button>
-        <button class="menu-action-btn danger" id="btnMenuTitle" type="button">BACK TO TITLE</button>
+        <div class="menu-btn-stack menu-game-only">
+          <button class="menu-action-btn danger" id="btnMenuRestart" type="button">RESTART</button>
+          <button class="menu-action-btn danger" id="btnMenuTitle" type="button">BACK TO TITLE</button>
+        </div>
       </div>
     </div>
   </div>

@@ -2,9 +2,9 @@
   "use strict";
 
   /**
-   * SoundFX & Seamless Gapless Looping Web Audio BGM Engine.
+   * SoundFX & Lightweight Realtime Lookahead Web Audio BGM Engine.
    * - 100% Web Audio API synthesis (BGM + SE only; zero voice playback).
-   * - Pre-renders bar-aligned gapless stereo loop via OfflineAudioContext.
+   * - Realtime 16th-note lookahead sequencer (no OfflineAudioContext / no DynamicsCompressor).
    */
 
   function midiToHz(midi) {
@@ -23,272 +23,56 @@
     return buf;
   }
 
-  function extractSeamlessLoopSlice(ctx, srcBuffer, loopStartFrame, loopFrames) {
-    const out = (ctx && typeof ctx.createBuffer === "function")
-      ? ctx.createBuffer(srcBuffer.numberOfChannels, loopFrames, srcBuffer.sampleRate)
-      : new AudioBuffer({
-          numberOfChannels: srcBuffer.numberOfChannels,
-          length: loopFrames,
-          sampleRate: srcBuffer.sampleRate
-        });
+  const BGM_CHORDS = [
+    [50, 57, 60, 64, 65],
+    [50, 57, 60, 64, 65],
+    [43, 55, 58, 62, 65],
+    [40, 55, 58, 62, 64],
+    [46, 53, 57, 62, 65],
+    [43, 55, 58, 62, 69],
+    [45, 55, 57, 62, 64],
+    [45, 55, 58, 61, 64]
+  ];
 
-    const clampSample = (v) => {
-      if (!Number.isFinite(v)) return 0;
-      if (v > 0.92) return 0.92;
-      if (v < -0.92) return -0.92;
-      return v;
-    };
+  const BGM_BASS_BARS = [
+    [[0, 38, 1.4], [1.5, 45, 0.8], [2.5, 43, 1.2]],
+    [[0, 38, 1.4], [2.0, 41, 0.9], [3.0, 43, 0.85]],
+    [[0, 43, 1.4], [1.5, 50, 0.9], [3.0, 46, 0.85]],
+    [[0, 40, 1.4], [2.0, 46, 0.9], [3.0, 43, 0.85]],
+    [[0, 46, 1.5], [2.0, 45, 0.9], [3.0, 43, 0.85]],
+    [[0, 43, 1.4], [1.5, 50, 0.8], [3.0, 45, 0.85]],
+    [[0, 45, 1.8], [2.0, 43, 0.9], [3.0, 41, 0.85]],
+    [[0, 45, 1.8], [2.5, 43, 0.7], [3.5, 40, 0.45]]
+  ];
 
-    for (let ch = 0; ch < srcBuffer.numberOfChannels; ch++) {
-      const src = srcBuffer.getChannelData(ch);
-      const dst = out.getChannelData(ch);
-      const end = Math.min(src.length, loopStartFrame + loopFrames);
-      const copyLen = Math.max(0, end - loopStartFrame);
-      for (let i = 0; i < copyLen; i++) {
-        dst[i] = clampSample(src[loopStartFrame + i]);
-      }
-      const fadeLen = Math.min(128, Math.floor(loopFrames / 8));
-      const tailStart = loopStartFrame + loopFrames - fadeLen;
-      for (let i = 0; i < fadeLen; i++) {
-        const alpha = i / fadeLen;
-        const tailIdx = tailStart + i;
-        const rawTail = (tailIdx >= 0 && tailIdx < src.length)
-          ? src[tailIdx]
-          : dst[loopFrames - fadeLen + i];
-        const tailSample = clampSample(rawTail);
-        dst[i] = dst[i] * alpha + tailSample * (1 - alpha);
-      }
+  const BGM_MOTIF = [
+    [0.0, 62, 0.7], [1.5, 65, 0.5], [2.5, 64, 0.6],
+    [5.0, 62, 0.6], [6.5, 60, 0.6], [7.5, 57, 0.7],
+    [10.0, 62, 0.7], [11.5, 67, 0.55], [12.5, 65, 0.7],
+    [15.0, 64, 0.6], [17.0, 62, 0.6], [19.0, 61, 0.6], [21.5, 57, 0.8],
+    [25.0, 69, 0.7], [26.5, 67, 0.6], [28.0, 65, 0.6], [30.0, 64, 0.7]
+  ];
+
+  const BGM_TOTAL_STEPS = 128; // 8 bars * 16 sixteenth-notes
+  const BGM_BASS_BY_BAR_STEP = BGM_BASS_BARS.map((entries) => {
+    const byStep = Object.create(null);
+    for (const [bOff, midi, durB] of entries) {
+      const s = Math.round(bOff * 4);
+      if (!byStep[s]) byStep[s] = [];
+      byStep[s].push([midi, durB]);
     }
-    return out;
-  }
+    return byStep;
+  });
 
-  async function renderNormalBgmBuffer(ctxOrSampleRate) {
-    const OfflineCtx = window.OfflineAudioContext || window.webkitOfflineAudioContext;
-    if (!OfflineCtx) return null;
-
-    const sampleRate = (
-      typeof ctxOrSampleRate === "number"
-        ? ctxOrSampleRate
-        : (ctxOrSampleRate && ctxOrSampleRate.sampleRate)
-    ) || 44100;
-
-    const bpm = 96;
-    const beat = 60 / bpm;
-    const barsLoop = 8;
-    const preBars = 2;
-    const totalBars = preBars + barsLoop;
-    const barSec = beat * 4;
-    const loopFrames = Math.round(barsLoop * barSec * sampleRate);
-    const preFrames = Math.round(preBars * barSec * sampleRate);
-    const totalFrames = preFrames + loopFrames + Math.round(0.1 * sampleRate);
-
-    const off = new OfflineCtx(2, totalFrames, sampleRate);
-    const master = off.createGain();
-    master.gain.value = 0.72;
-    master.connect(off.destination);
-
-    const noiseBuf = createNoiseBuffer(off, 0.25);
-
-    const padBus = off.createBiquadFilter();
-    padBus.type = "lowpass";
-    padBus.frequency.value = 1100;
-    padBus.Q.value = 0.7;
-    padBus.connect(master);
-
-    const chords = [
-      [50, 57, 60, 64, 65],
-      [50, 57, 60, 64, 65],
-      [43, 55, 58, 62, 65],
-      [40, 55, 58, 62, 64],
-      [46, 53, 57, 62, 65],
-      [43, 55, 58, 62, 69],
-      [45, 55, 57, 62, 64],
-      [45, 55, 58, 61, 64]
-    ];
-
-    const bassBars = [
-      [[0, 38, 1.4], [1.5, 45, 0.8], [2.5, 43, 1.2]],
-      [[0, 38, 1.4], [2.0, 41, 0.9], [3.0, 43, 0.85]],
-      [[0, 43, 1.4], [1.5, 50, 0.9], [3.0, 46, 0.85]],
-      [[0, 40, 1.4], [2.0, 46, 0.9], [3.0, 43, 0.85]],
-      [[0, 46, 1.5], [2.0, 45, 0.9], [3.0, 43, 0.85]],
-      [[0, 43, 1.4], [1.5, 50, 0.8], [3.0, 45, 0.85]],
-      [[0, 45, 1.8], [2.0, 43, 0.9], [3.0, 41, 0.85]],
-      [[0, 45, 1.8], [2.5, 43, 0.7], [3.5, 40, 0.45]]
-    ];
-
-    const motif = [
-      [0.0, 62, 0.7], [1.5, 65, 0.5], [2.5, 64, 0.6],
-      [5.0, 62, 0.6], [6.5, 60, 0.6], [7.5, 57, 0.7],
-      [10.0, 62, 0.7], [11.5, 67, 0.55], [12.5, 65, 0.7],
-      [15.0, 64, 0.6], [17.0, 62, 0.6], [19.0, 61, 0.6], [21.5, 57, 0.8],
-      [25.0, 69, 0.7], [26.5, 67, 0.6], [28.0, 65, 0.6], [30.0, 64, 0.7]
-    ];
-
-    function playBass(t, midi, durBeats) {
-      const dur = durBeats * beat;
-      const osc = off.createOscillator();
-      const sub = off.createOscillator();
-      const filt = off.createBiquadFilter();
-      const g = off.createGain();
-      osc.type = "sawtooth";
-      sub.type = "sine";
-      const hz = midiToHz(midi);
-      osc.frequency.setValueAtTime(hz, t);
-      sub.frequency.setValueAtTime(hz, t);
-
-      filt.type = "lowpass";
-      filt.frequency.setValueAtTime(420, t);
-      filt.frequency.exponentialRampToValueAtTime(140, t + Math.min(dur, 0.8));
-
-      g.gain.setValueAtTime(0.0001, t);
-      g.gain.linearRampToValueAtTime(0.28, t + 0.018);
-      g.gain.exponentialRampToValueAtTime(0.11, t + dur * 0.72);
-      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-
-      osc.connect(filt);
-      sub.connect(filt);
-      filt.connect(g);
-      g.connect(master);
-      osc.start(t);
-      sub.start(t);
-      osc.stop(t + dur + 0.03);
-      sub.stop(t + dur + 0.03);
+  const BGM_MOTIF_BY_STEP = (() => {
+    const byStep = Object.create(null);
+    for (const [beatOff, midi, velScale] of BGM_MOTIF) {
+      const s = Math.round(beatOff * 4) % BGM_TOTAL_STEPS;
+      if (!byStep[s]) byStep[s] = [];
+      byStep[s].push([midi, velScale]);
     }
-
-    function playPadChord(t, midis) {
-      const dur = barSec + 0.35;
-      for (const m of midis) {
-        const osc = off.createOscillator();
-        const g = off.createGain();
-        osc.type = "triangle";
-        osc.frequency.setValueAtTime(midiToHz(m), t);
-        g.gain.setValueAtTime(0.0001, t);
-        g.gain.linearRampToValueAtTime(0.042, t + 0.25);
-        g.gain.setValueAtTime(0.038, t + barSec - 0.15);
-        g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-        osc.connect(g);
-        g.connect(padBus);
-        osc.start(t);
-        osc.stop(t + dur + 0.03);
-      }
-    }
-
-    function playPluck(t, midi, vel = 0.09) {
-      const osc = off.createOscillator();
-      const filt = off.createBiquadFilter();
-      const g = off.createGain();
-      osc.type = "triangle";
-      osc.frequency.setValueAtTime(midiToHz(midi), t);
-      filt.type = "bandpass";
-      filt.frequency.setValueAtTime(1350, t);
-      filt.Q.value = 1.1;
-
-      g.gain.setValueAtTime(0.0001, t);
-      g.gain.linearRampToValueAtTime(vel, t + 0.006);
-      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.55);
-
-      osc.connect(filt);
-      filt.connect(g);
-      g.connect(master);
-      osc.start(t);
-      osc.stop(t + 0.6);
-    }
-
-    function playBrush(t, accent = false) {
-      const src = off.createBufferSource();
-      src.buffer = noiseBuf;
-      const hp = off.createBiquadFilter();
-      hp.type = "highpass";
-      hp.frequency.value = accent ? 4800 : 6200;
-      const g = off.createGain();
-      g.gain.setValueAtTime(0.0001, t);
-      g.gain.linearRampToValueAtTime(accent ? 0.045 : 0.022, t + 0.004);
-      g.gain.exponentialRampToValueAtTime(0.0001, t + (accent ? 0.09 : 0.045));
-      src.connect(hp);
-      hp.connect(g);
-      g.connect(master);
-      src.start(t);
-      src.stop(t + 0.12);
-    }
-
-    function playRimClick(t) {
-      const osc = off.createOscillator();
-      const g = off.createGain();
-      osc.type = "sine";
-      osc.frequency.setValueAtTime(980, t);
-      osc.frequency.exponentialRampToValueAtTime(420, t + 0.028);
-      g.gain.setValueAtTime(0.0001, t);
-      g.gain.linearRampToValueAtTime(0.09, t + 0.002);
-      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.036);
-      osc.connect(g);
-      g.connect(master);
-      osc.start(t);
-      osc.stop(t + 0.05);
-    }
-
-    function playLowHeartbeat(t) {
-      const osc = off.createOscillator();
-      const g = off.createGain();
-      osc.type = "sine";
-      osc.frequency.setValueAtTime(84, t);
-      osc.frequency.exponentialRampToValueAtTime(42, t + 0.18);
-      g.gain.setValueAtTime(0.0001, t);
-      g.gain.linearRampToValueAtTime(0.18, t + 0.005);
-      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.24);
-      osc.connect(g);
-      g.connect(master);
-      osc.start(t);
-      osc.stop(t + 0.28);
-    }
-
-    for (let bar = 0; bar < totalBars; bar++) {
-      const bStart = bar * barSec;
-      const ci = bar % barsLoop;
-      playPadChord(bStart, chords[ci]);
-
-      for (const [bOff, midi, durB] of bassBars[ci]) {
-        playBass(bStart + bOff * beat, midi, durB);
-      }
-
-      playLowHeartbeat(bStart);
-      playLowHeartbeat(bStart + 2.5 * beat);
-      playRimClick(bStart + 1.0 * beat);
-      playRimClick(bStart + 3.0 * beat);
-      if (ci % 2 === 1) playRimClick(bStart + 3.75 * beat);
-
-      for (let eig = 0; eig < 8; eig++) {
-        playBrush(bStart + eig * 0.5 * beat, eig % 2 === 1);
-      }
-    }
-
-    for (const [beatOff, midi, velScale] of motif) {
-      const tPre = (preBars - barsLoop) * barSec + beatOff * beat;
-      if (tPre >= 0 && tPre * sampleRate < totalFrames) {
-        playPluck(tPre, midi, 0.08 * velScale);
-      }
-      const tMain = preBars * barSec + beatOff * beat;
-      if (tMain * sampleRate < totalFrames) {
-        playPluck(tMain, midi, 0.08 * velScale);
-      }
-    }
-
-    const rendered = await off.startRendering();
-    const outCtx = (ctxOrSampleRate && typeof ctxOrSampleRate.createBuffer === "function") ? ctxOrSampleRate : off;
-    const slice = extractSeamlessLoopSlice(outCtx, rendered, preFrames, loopFrames);
-
-    let peak = 0;
-    for (let ch = 0; ch < slice.numberOfChannels; ch++) {
-      const data = slice.getChannelData(ch);
-      for (let i = 0; i < data.length; i++) {
-        const absVal = Math.abs(data[i]);
-        if (!Number.isFinite(absVal)) return null;
-        if (absVal > peak) peak = absVal;
-      }
-    }
-    if (!Number.isFinite(peak) || peak <= 0.001) return null;
-    return slice;
-  }
+    return byStep;
+  })();
 
   const AUDIO_STORAGE_KEY = "nko_mahjong_audio_v3";
   const PREV_AUDIO_STORAGE_KEY = "nko_mahjong_audio_v2";
@@ -307,15 +91,20 @@
       this._loadPrefs();
 
       this.masterOut = null;
-      this.masterLimiter = null;
       this.bgmMasterGain = null;
       this.bgmFilter = null;
-      this.normalGain = null;
-      this.normalSrc = null;
-      this.buffers = { normal: null };
+      this.bgmBus = null;
+      this.padBus = null;
       this.noiseCache = null;
+
       this.bgmStarted = false;
       this.bgmPreparing = false;
+      this.unlocking = false;
+      this.schedulerId = null;
+      this.currentStep = 0;
+      this.nextNoteTime = 0;
+      this.currentBpm = 96;
+
       this.duckTimer = null;
       this.isTearingDown = false;
       this.lifecycleBound = false;
@@ -440,11 +229,23 @@
 
       if (typeof document !== "undefined" && document.addEventListener) {
         document.addEventListener("visibilitychange", () => {
+          if (document.visibilityState === "hidden") {
+            this._pauseScheduler();
+            return;
+          }
           if (document.visibilityState === "visible" && !this.isTearingDown && this.ctx && this.ctx.state !== "closed") {
-            if (this.ctx.state === "suspended" || this.ctx.state === "interrupted") {
-              this.ctx.resume().then(() => this._syncBgmGain(0.08)).catch(() => {});
-            } else {
+            const onResumed = () => {
+              if (this.isTearingDown || !this.ctx || this.ctx.state !== "running") return;
               this._syncBgmGain(0.08);
+              if (this.bgmStarted) {
+                this.nextNoteTime = this.ctx.currentTime + 0.08;
+                this._startScheduler();
+              }
+            };
+            if (this.ctx.state === "suspended" || this.ctx.state === "interrupted") {
+              this.ctx.resume().then(onResumed).catch(() => {});
+            } else {
+              onResumed();
             }
           }
         });
@@ -452,27 +253,30 @@
 
       window.addEventListener("pagehide", () => this._teardown());
       window.addEventListener("beforeunload", () => this._teardown());
+      window.addEventListener("pageshow", (e) => {
+        if (e && e.persisted) {
+          this.isTearingDown = false;
+          if (this.masterOut && this.ctx && this.ctx.state !== "closed") {
+            try {
+              const now = this.ctx.currentTime;
+              this.masterOut.gain.cancelScheduledValues(now);
+              this.masterOut.gain.setValueAtTime(0.78, now);
+            } catch (_) {}
+          }
+        }
+      });
     }
 
     _getMasterOut(audio) {
       const ctx = audio || this.ctx;
       if (!ctx || ctx.state === "closed") return null;
-      if (this.masterOut && this.masterLimiter && this.masterOut.context === ctx) {
+      if (this.masterOut && this.masterOut.context === ctx) {
         return this.masterOut;
       }
       try {
         this.masterOut = ctx.createGain();
-        this.masterOut.gain.value = 1.0;
-
-        this.masterLimiter = ctx.createDynamicsCompressor();
-        this.masterLimiter.threshold.value = -3;
-        this.masterLimiter.knee.value = 6;
-        this.masterLimiter.ratio.value = 12;
-        this.masterLimiter.attack.value = 0.003;
-        this.masterLimiter.release.value = 0.12;
-
-        this.masterOut.connect(this.masterLimiter);
-        this.masterLimiter.connect(ctx.destination);
+        this.masterOut.gain.value = 0.78;
+        this.masterOut.connect(ctx.destination);
         return this.masterOut;
       } catch (_) {
         return ctx.destination;
@@ -484,13 +288,8 @@
       if (!this.ctx || this.ctx.state === "closed") {
         const AudioCtx = window.AudioContext || window.webkitAudioContext;
         if (!AudioCtx) return null;
-        try {
-          this.ctx = new AudioCtx({ latencyHint: "playback" });
-        } catch (_) {
-          this.ctx = new AudioCtx();
-        }
+        this.ctx = new AudioCtx();
         this.masterOut = null;
-        this.masterLimiter = null;
         this.noiseCache = null;
         this.bgmStarted = false;
       }
@@ -500,19 +299,32 @@
       return this.ctx;
     }
 
+    _pauseScheduler() {
+      if (this.schedulerId !== null) {
+        window.clearInterval(this.schedulerId);
+        this.schedulerId = null;
+      }
+    }
+
+    _startScheduler() {
+      this._pauseScheduler();
+      if (this.isTearingDown || !this.bgmStarted || !this.ctx || this.ctx.state !== "running") return;
+      this.schedulerId = window.setInterval(() => this._scheduleLoop(), 50);
+    }
+
     _stopBgmNodes() {
+      this._pauseScheduler();
       if (this.duckTimer) {
         window.clearTimeout(this.duckTimer);
         this.duckTimer = null;
       }
-      if (this.normalSrc) {
-        try { this.normalSrc.stop(); } catch (_) {}
-        try { this.normalSrc.disconnect(); } catch (_) {}
-        this.normalSrc = null;
+      if (this.padBus) {
+        try { this.padBus.disconnect(); } catch (_) {}
+        this.padBus = null;
       }
-      if (this.normalGain) {
-        try { this.normalGain.disconnect(); } catch (_) {}
-        this.normalGain = null;
+      if (this.bgmBus) {
+        try { this.bgmBus.disconnect(); } catch (_) {}
+        this.bgmBus = null;
       }
       if (this.bgmFilter) {
         try { this.bgmFilter.disconnect(); } catch (_) {}
@@ -529,38 +341,249 @@
       if (this.isTearingDown) return;
       this.isTearingDown = true;
 
+      this._stopBgmNodes();
       if (this.ctx && this.ctx.state !== "closed") {
         const now = this.ctx.currentTime;
         if (this.masterOut) {
           try {
-            const cur = Number.isFinite(this.masterOut.gain.value) ? this.masterOut.gain.value : 1.0;
+            const cur = Number.isFinite(this.masterOut.gain.value) ? this.masterOut.gain.value : 0.78;
             this.masterOut.gain.cancelScheduledValues(now);
             this.masterOut.gain.setValueAtTime(cur, now);
             this.masterOut.gain.linearRampToValueAtTime(0.0, now + 0.02);
           } catch (_) {}
         }
-        this._stopBgmNodes();
         try {
-          this.ctx.close().catch(() => {});
+          this.ctx.suspend().catch(() => {});
         } catch (_) {}
-      } else {
-        this._stopBgmNodes();
       }
     }
 
     async unlock() {
-      const ctx = this._ensureCtx();
-      if (!ctx || this.isTearingDown) return;
-      if (ctx.state === "suspended" || ctx.state === "interrupted") {
-        try {
-          await ctx.resume();
-        } catch (_) {
-          return;
+      if (this.unlocking || this.isTearingDown) return;
+      this.unlocking = true;
+      try {
+        const ctx = this._ensureCtx();
+        if (!ctx || this.isTearingDown) return;
+        if (ctx.state === "suspended" || ctx.state === "interrupted") {
+          try {
+            await ctx.resume();
+          } catch (_) {
+            return;
+          }
+        }
+        if (this.isTearingDown || ctx.state !== "running") return;
+        if (!this.bgmStarted && !this.bgmPreparing) {
+          await this._startBgmLoop();
+        }
+      } finally {
+        this.unlocking = false;
+      }
+    }
+
+    _playBgmBass(t, midi, durBeats, beatSec) {
+      const ctx = this.ctx;
+      const dest = this.bgmBus;
+      if (!ctx || !dest) return;
+      const dur = Math.max(0.06, durBeats * beatSec);
+      const osc = ctx.createOscillator();
+      const sub = ctx.createOscillator();
+      const filt = ctx.createBiquadFilter();
+      const g = ctx.createGain();
+      osc.type = "sawtooth";
+      sub.type = "sine";
+      const hz = midiToHz(midi);
+      osc.frequency.setValueAtTime(hz, t);
+      sub.frequency.setValueAtTime(hz, t);
+
+      filt.type = "lowpass";
+      filt.frequency.setValueAtTime(420, t);
+      filt.frequency.exponentialRampToValueAtTime(140, t + Math.min(dur, 0.8));
+
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(0.28, t + 0.018);
+      g.gain.exponentialRampToValueAtTime(0.11, t + dur * 0.72);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+
+      osc.connect(filt);
+      sub.connect(filt);
+      filt.connect(g);
+      g.connect(dest);
+      osc.start(t);
+      sub.start(t);
+      osc.stop(t + dur + 0.03);
+      sub.stop(t + dur + 0.03);
+    }
+
+    _playBgmPadChord(t, midis, barSec) {
+      const ctx = this.ctx;
+      const dest = this.padBus;
+      if (!ctx || !dest) return;
+      const dur = barSec + 0.35;
+      for (const m of midis) {
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = "triangle";
+        osc.frequency.setValueAtTime(midiToHz(m), t);
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.linearRampToValueAtTime(0.042, t + 0.25);
+        g.gain.setValueAtTime(0.038, t + Math.max(0.28, barSec - 0.15));
+        g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+        osc.connect(g);
+        g.connect(dest);
+        osc.start(t);
+        osc.stop(t + dur + 0.03);
+      }
+    }
+
+    _playBgmPluck(t, midi, vel = 0.09) {
+      const ctx = this.ctx;
+      const dest = this.bgmBus;
+      if (!ctx || !dest) return;
+      const osc = ctx.createOscillator();
+      const filt = ctx.createBiquadFilter();
+      const g = ctx.createGain();
+      osc.type = "triangle";
+      osc.frequency.setValueAtTime(midiToHz(midi), t);
+      filt.type = "bandpass";
+      filt.frequency.setValueAtTime(1350, t);
+      filt.Q.value = 1.1;
+
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(vel, t + 0.006);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.55);
+
+      osc.connect(filt);
+      filt.connect(g);
+      g.connect(dest);
+      osc.start(t);
+      osc.stop(t + 0.6);
+    }
+
+    _playBgmBrush(t, accent = false) {
+      const ctx = this.ctx;
+      const dest = this.bgmBus;
+      if (!ctx || !dest) return;
+      if (!this.noiseCache || this.noiseCache.sampleRate !== ctx.sampleRate) {
+        this.noiseCache = createNoiseBuffer(ctx, 0.25);
+      }
+      const src = ctx.createBufferSource();
+      src.buffer = this.noiseCache;
+      const hp = ctx.createBiquadFilter();
+      hp.type = "highpass";
+      hp.frequency.value = accent ? 4800 : 6200;
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(accent ? 0.045 : 0.022, t + 0.004);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + (accent ? 0.09 : 0.045));
+      src.connect(hp);
+      hp.connect(g);
+      g.connect(dest);
+      src.start(t);
+      src.stop(t + 0.12);
+    }
+
+    _playBgmRimClick(t) {
+      const ctx = this.ctx;
+      const dest = this.bgmBus;
+      if (!ctx || !dest) return;
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(980, t);
+      osc.frequency.exponentialRampToValueAtTime(420, t + 0.028);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(0.09, t + 0.002);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.036);
+      osc.connect(g);
+      g.connect(dest);
+      osc.start(t);
+      osc.stop(t + 0.05);
+    }
+
+    _playBgmLowHeartbeat(t) {
+      const ctx = this.ctx;
+      const dest = this.bgmBus;
+      if (!ctx || !dest) return;
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(84, t);
+      osc.frequency.exponentialRampToValueAtTime(42, t + 0.18);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(0.18, t + 0.005);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.24);
+      osc.connect(g);
+      g.connect(dest);
+      osc.start(t);
+      osc.stop(t + 0.28);
+    }
+
+    _scheduleStep(step, t) {
+      const targetBpm = this.isFinalPhase ? 107.5 : 96;
+      this.currentBpm += (targetBpm - this.currentBpm) * 0.12;
+      const beatSec = 60 / this.currentBpm;
+      const barSec = beatSec * 4;
+
+      const barIdx = Math.floor(step / 16) % BGM_CHORDS.length;
+      const stepInBar = step % 16;
+
+      if (stepInBar === 0) {
+        this._playBgmPadChord(t, BGM_CHORDS[barIdx], barSec);
+        this._playBgmLowHeartbeat(t);
+      } else if (stepInBar === 10) {
+        this._playBgmLowHeartbeat(t);
+      }
+
+      if (stepInBar === 4 || stepInBar === 12 || (stepInBar === 15 && barIdx % 2 === 1)) {
+        this._playBgmRimClick(t);
+      }
+
+      if (stepInBar % 2 === 0) {
+        this._playBgmBrush(t, stepInBar % 4 === 2);
+      }
+
+      const bassList = BGM_BASS_BY_BAR_STEP[barIdx][stepInBar];
+      if (bassList) {
+        for (const [midi, durB] of bassList) {
+          this._playBgmBass(t, midi, durB, beatSec);
         }
       }
-      if (this.isTearingDown || ctx.state !== "running") return;
-      if (!this.bgmStarted && !this.bgmPreparing) {
-        await this._startBgmLoop();
+
+      const motifList = BGM_MOTIF_BY_STEP[step];
+      if (motifList) {
+        for (const [midi, velScale] of motifList) {
+          this._playBgmPluck(t, midi, 0.08 * velScale);
+        }
+      }
+    }
+
+    _scheduleLoop() {
+      if (this.isTearingDown || !this.bgmStarted || !this.ctx || this.ctx.state !== "running") {
+        return;
+      }
+      if (typeof document !== "undefined" && document.visibilityState === "hidden") {
+        this._pauseScheduler();
+        return;
+      }
+
+      const now = this.ctx.currentTime;
+      // Anti-burst guard after tab wake or event loop stall
+      if (this.nextNoteTime < now - 0.1) {
+        this.nextNoteTime = now + 0.05;
+      }
+
+      const lookaheadEnd = now + 0.18;
+      let safety = 0;
+      while (this.nextNoteTime < lookaheadEnd && safety < 16) {
+        try {
+          this._scheduleStep(this.currentStep, this.nextNoteTime);
+        } catch (_) {
+          // Keep scheduler alive on single-step transient glitch
+        }
+        const sixteenthSec = (60 / this.currentBpm) * 0.25;
+        this.nextNoteTime += sixteenthSec;
+        this.currentStep = (this.currentStep + 1) % BGM_TOTAL_STEPS;
+        safety++;
       }
     }
 
@@ -570,22 +593,9 @@
       this.bgmPreparing = true;
 
       try {
-        const cached = this.buffers.normal;
-        const normalBuf = (cached && cached.sampleRate === ctx.sampleRate)
-          ? cached
-          : await renderNormalBgmBuffer(ctx);
-        if (!normalBuf) {
-          return;
-        }
-        this.buffers.normal = normalBuf;
-
-        if (this.isTearingDown || !this.ctx || this.ctx !== ctx || ctx.state !== "running") {
-          return;
-        }
-
         this._stopBgmNodes();
         const masterOut = this._getMasterOut(ctx);
-        if (!masterOut) return;
+        if (!masterOut || this.isTearingDown) return;
 
         const now = ctx.currentTime;
         const targetGain = Math.max(0.0001, this.getEffectiveBgmGain());
@@ -601,23 +611,23 @@
         this.bgmFilter.gain.value = this.isFinalPhase ? 5.5 : 0.0;
         this.bgmFilter.connect(this.bgmMasterGain);
 
-        this.normalGain = ctx.createGain();
-        this.normalGain.gain.value = 1.0;
-        this.normalGain.connect(this.bgmFilter);
+        this.bgmBus = ctx.createGain();
+        this.bgmBus.gain.value = 0.72;
+        this.bgmBus.connect(this.bgmFilter);
 
-        const startAt = now + 0.04;
-        const rate = Math.max(0.5, Math.min(2.0, this.isFinalPhase ? 1.12 : 1.0));
+        this.padBus = ctx.createBiquadFilter();
+        this.padBus.type = "lowpass";
+        this.padBus.frequency.value = 1100;
+        this.padBus.Q.value = 0.7;
+        this.padBus.connect(this.bgmBus);
 
-        this.normalSrc = ctx.createBufferSource();
-        this.normalSrc.buffer = normalBuf;
-        this.normalSrc.loop = true;
-        this.normalSrc.loopStart = 0;
-        this.normalSrc.loopEnd = normalBuf.duration;
-        this.normalSrc.playbackRate.value = rate;
-        this.normalSrc.connect(this.normalGain);
-        this.normalSrc.start(startAt);
-
+        this.currentStep = 0;
+        this.currentBpm = this.isFinalPhase ? 107.5 : 96;
+        this.nextNoteTime = now + 0.06;
         this.bgmStarted = true;
+
+        this._scheduleLoop();
+        this._startScheduler();
       } catch (_) {
         // Ignore BGM setup errors
       } finally {
@@ -649,10 +659,6 @@
 
       if (!this.bgmStarted || !this.ctx || this.isTearingDown) return;
       const now = this.ctx.currentTime;
-      const rate = val ? 1.12 : 1.0;
-      if (this.normalSrc) {
-        this._safeTargetParam(this.normalSrc.playbackRate, rate, now, 0.25, 0.5, 2.0);
-      }
       if (this.bgmFilter) {
         this._safeTargetParam(this.bgmFilter.gain, val ? 5.5 : 0.0, now, 0.35, 0, 8);
       }

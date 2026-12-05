@@ -18,6 +18,7 @@
     consumeTilesByType,
     getAvailableKans,
     getAvailableKakans,
+    buildInstantOsechinkoWin,
     findWinEvaluationWithShapeCheck,
     registerGlobalLogicDebug
   } = NS.Logic;
@@ -651,6 +652,16 @@
     await playCutIn(kakanOption.toMeld.romaji, variant, runId);
     if (state.runId !== runId) return;
 
+    if (kakanOption.toMeld.id === "OSECHINKO") {
+      state.actions = {
+        winEval: buildInstantOsechinkoWin(state.melds[kakanOption.targetMeldIndex]),
+        kanActions: []
+      };
+      state.phase = "player";
+      await handleTsumo(runId, { isInstantOsechinko: true });
+      return;
+    }
+
     const bonusType = await playNkoDice("RINSHAN", null, runId);
     if (state.runId !== runId) return;
 
@@ -712,44 +723,47 @@
     syncBoard(null);
   }
 
-  async function handleTsumo(runId = state.runId) {
+  async function handleTsumo(runId = state.runId, options = {}) {
     if (state.runId !== runId || state.phase !== "player" || !state.actions.winEval) return;
+    const isInstantOsechinko = Boolean(options && options.isInstantOsechinko);
     const win = state.actions.winEval;
     state.phase = "animating";
     state.popupDismissed = false;
     renderAll(null);
 
-    // Stage 1: Trigger TSUMO cut-in simultaneously with slamming the rightmost winning tile
-    const onSingleImpact = () => {
-      if (state.runId !== runId) return;
-      SoundFX.tileSlam(1.25);
-      if (renderer) renderer.triggerShake(0.48, 0.16);
-    };
-    const onRestImpact = () => {
-      if (state.runId !== runId) return;
-      SoundFX.tileSlamAll();
-      if (renderer) renderer.triggerShake(0.74, 0.22);
-    };
-
-    const cutinPromise = playCutIn("TSUMO", "tsumo", runId);
-    const slamPromise = (async () => {
-      if (renderer && typeof renderer.playTsumoRevealSingle === "function") {
-        await renderer.playTsumoRevealSingle(onSingleImpact);
+    if (!isInstantOsechinko) {
+      // Stage 1: Trigger TSUMO cut-in simultaneously with slamming the rightmost winning tile
+      const onSingleImpact = () => {
         if (state.runId !== runId) return;
-      }
-      if (!(await waitPausableMs(180, runId))) return;
-      if (renderer && typeof renderer.playTsumoRevealRest === "function") {
-        await renderer.playTsumoRevealRest(onRestImpact);
-      } else if (renderer && typeof renderer.playTsumoReveal === "function") {
-        await renderer.playTsumoReveal();
-      }
-    })();
+        SoundFX.tileSlam(1.25);
+        if (renderer) renderer.triggerShake(0.48, 0.16);
+      };
+      const onRestImpact = () => {
+        if (state.runId !== runId) return;
+        SoundFX.tileSlamAll();
+        if (renderer) renderer.triggerShake(0.74, 0.22);
+      };
 
-    await Promise.all([cutinPromise, slamPromise]);
-    if (state.runId !== runId) return;
+      const cutinPromise = playCutIn("TSUMO", "tsumo", runId);
+      const slamPromise = (async () => {
+        if (renderer && typeof renderer.playTsumoRevealSingle === "function") {
+          await renderer.playTsumoRevealSingle(onSingleImpact);
+          if (state.runId !== runId) return;
+        }
+        if (!(await waitPausableMs(180, runId))) return;
+        if (renderer && typeof renderer.playTsumoRevealRest === "function") {
+          await renderer.playTsumoRevealRest(onRestImpact);
+        } else if (renderer && typeof renderer.playTsumoReveal === "function") {
+          await renderer.playTsumoReveal();
+        }
+      })();
 
-    // Extended linger (+0.5s) after full reveal before result / special cut-ins
-    if (!(await waitPausableMs(680, runId))) return;
+      await Promise.all([cutinPromise, slamPromise]);
+      if (state.runId !== runId) return;
+
+      // Extended linger (+0.5s) after full reveal before result / special cut-ins
+      if (!(await waitPausableMs(680, runId))) return;
+    }
 
     const remainingWall = state.wall.length;
     const currMaxWall = state.maxWallSize;
@@ -770,9 +784,9 @@
     state.pendingNextMaxWall = nextMaxWall;
     state.pendingNextWallCount = nextWallCount;
 
-    // Stage 2: Special yaku cut-ins play strictly AFTER reveal linger
+    // Stage 2: Special yaku cut-ins play strictly AFTER reveal linger (skip duplicate OSECHINKO cut-in)
     let playedCutin = false;
-    if (win.hasOsechinko) {
+    if (!isInstantOsechinko && win.hasOsechinko) {
       await playCutIn("OSECHINKO", "secret", runId);
       if (state.runId !== runId) return;
       playedCutin = true;
@@ -787,7 +801,7 @@
       if (state.runId !== runId) return;
       playedCutin = true;
     }
-    if (!playedCutin) {
+    if (!playedCutin && !isInstantOsechinko) {
       SoundFX.tsumo();
     }
 
@@ -1206,7 +1220,7 @@
       }
     }
 
-    const discardUid = chooseDiscardUid(state.hand, state.melds, state.doraType);
+    const discardUid = chooseDiscardUid(state.hand, state.melds, state.doraType, state.wall.length);
     if (discardUid !== null) {
       await handleDiscard(discardUid, runId);
     }
