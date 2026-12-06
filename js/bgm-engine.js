@@ -1189,18 +1189,22 @@
       this._tone(135 * jitter, 0.045, "sine", amp, 0, 54);
     }
 
-    diceRoll() {
+    diceRoll(fastMode = false) {
       const seGain = this.getEffectiveSeGain();
       if (seGain <= 0.001) return;
-      const offsets = [0, 0.062, 0.128, 0.205, 0.295, 0.40, 0.52];
+      const fast = Boolean(fastMode);
+      const offsets = fast
+        ? [0, 0.036, 0.082, 0.140, 0.205]
+        : [0, 0.062, 0.128, 0.205, 0.295, 0.40, 0.52];
+      const durScale = fast ? 0.72 : 1.0;
       offsets.forEach((d, idx) => {
         const decay = Math.pow(0.86, idx);
         const jitter = 0.93 + Math.random() * 0.14;
         const bpFreq = (1150 + (idx % 3) * 180 + Math.random() * 160) * jitter;
         // Heavy ivory body bounce + soft mat thud
-        this._playNoiseBurst(Math.max(1150, Math.min(1670, bpFreq)), 2.0, 0.022, 0.28 * decay, d);
-        this._tone(620 * jitter, 0.028, "triangle", 0.18 * decay, d, 240 * jitter, 1400);
-        this._tone(135 * jitter, 0.052, "sine", (idx >= offsets.length - 2 ? 0.22 : 0.12) * decay, d + 0.002, 54);
+        this._playNoiseBurst(Math.max(1150, Math.min(1670, bpFreq)), 2.0, 0.022 * durScale, 0.28 * decay, d);
+        this._tone(620 * jitter, 0.028 * durScale, "triangle", 0.18 * decay, d, 240 * jitter, 1400);
+        this._tone(135 * jitter, 0.052 * durScale, "sine", (idx >= offsets.length - 2 ? 0.22 : 0.12) * decay, d + 0.002, 54);
       });
     }
 

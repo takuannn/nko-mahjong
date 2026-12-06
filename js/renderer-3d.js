@@ -554,6 +554,13 @@
       }
       this.materialCache.clear();
 
+      for (const bumpTex of this.bumpTexCache.values()) {
+        if (bumpTex && typeof bumpTex.dispose === "function") {
+          bumpTex.dispose();
+        }
+      }
+      this.bumpTexCache.clear();
+
       for (const bodySet of this.bodyMatCache.values()) {
         if (bodySet) {
           if (bodySet.frontMat) bodySet.frontMat.dispose();
@@ -1132,6 +1139,29 @@
         this.renderer.domElement.removeEventListener("pointercancel", this._onPointerUp);
         this.renderer.domElement.removeEventListener("pointerleave", this._onPointerLeave);
       }
+      if (this.wallBodyMats) {
+        if (this.wallBodyMats.frontMat) this.wallBodyMats.frontMat.dispose();
+        if (this.wallBodyMats.backMat) this.wallBodyMats.backMat.dispose();
+        this.wallBodyMats = null;
+      }
+      for (const entry of this.materialCache.values()) {
+        if (entry && entry.faceMat) {
+          if (entry.faceMat.map) entry.faceMat.map.dispose();
+          entry.faceMat.dispose();
+        }
+      }
+      this.materialCache.clear();
+      for (const bumpTex of this.bumpTexCache.values()) {
+        if (bumpTex && typeof bumpTex.dispose === "function") bumpTex.dispose();
+      }
+      this.bumpTexCache.clear();
+      for (const bodySet of this.bodyMatCache.values()) {
+        if (bodySet) {
+          if (bodySet.frontMat) bodySet.frontMat.dispose();
+          if (bodySet.backMat) bodySet.backMat.dispose();
+        }
+      }
+      this.bodyMatCache.clear();
       if (this.renderer) {
         this.renderer.dispose();
       }

@@ -4,6 +4,20 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>NKO-JONG</title>
+  <meta name="description" content="NKO-JONG — A moody 3D solo mahjong roguelike tabletop game." />
+  <meta name="theme-color" content="#040b09" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="NKO-JONG" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2307130f'/%3E%3Crect x='3' y='3' width='58' height='58' rx='11' fill='none' stroke='%23d4af57' stroke-width='2.5'/%3E%3Crect x='17' y='11' width='30' height='42' rx='5' fill='%23faf8f3' stroke='%23d4af57' stroke-width='1.5'/%3E%3Crect x='17' y='11' width='30' height='10' rx='4' fill='%23c96e1e'/%3E%3Cpath d='M32 27 L38 35 L32 45 L26 35 Z' fill='%23735d78'/%3E%3C/svg%3E" />
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="NKO-JONG" />
+  <meta property="og:title" content="NKO-JONG" />
+  <meta property="og:description" content="NKO-JONG — A moody 3D solo mahjong roguelike tabletop game." />
+  <meta name="twitter:card" content="summary" />
+  <meta name="twitter:title" content="NKO-JONG" />
+  <meta name="twitter:description" content="NKO-JONG — A moody 3D solo mahjong roguelike tabletop game." />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800&family=Inter:wght@500;600;700;800&display=swap" rel="stylesheet" />
@@ -1736,6 +1750,10 @@
       display: none;
     }
 
+    .modal-card.menu-card:not(.title-settings) .menu-title-only {
+      display: none;
+    }
+
     .modal-card.osechinko-clear {
       border-color: rgba(242, 207, 114, 0.72);
       box-shadow: 0 24px 64px rgba(0, 0, 0, 0.88), 0 0 36px rgba(212, 175, 87, 0.25);
@@ -1931,24 +1949,88 @@
       color: #f49b95;
     }
 
-    .menu-confirm-box {
-      display: none;
-      flex-direction: column;
+    .menu-action-btn.reset-data-btn {
+      border: 1px solid rgba(220, 69, 61, 0.45);
+      background: rgba(120, 24, 24, 0.14);
+      color: #e88a84;
+    }
+
+    .menu-action-btn.reset-data-btn:hover {
+      background: rgba(160, 32, 32, 0.24);
+      border-color: rgba(220, 69, 61, 0.72);
+      color: #f5b4af;
+    }
+
+    .modal-backdrop.confirm-layer {
+      z-index: 185;
+      background: transparent;
+      backdrop-filter: none;
+      -webkit-backdrop-filter: none;
+    }
+
+    .modal-card.confirm-card {
+      width: min(380px, 92vw);
+      padding: 20px 22px;
+      gap: 14px;
+      text-align: center;
+      background: linear-gradient(180deg, #10211c 0%, #08110e 100%);
+      border: 1px solid rgba(220, 69, 61, 0.52);
+      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.92), 0 0 0 1px rgba(0, 0, 0, 0.65);
+    }
+
+    .confirm-title {
+      margin: 0;
+      font-family: var(--font-serif);
+      font-size: 1.06rem;
+      font-weight: 800;
+      letter-spacing: 0.14em;
+      color: #e88a84;
+    }
+
+    .confirm-body {
+      margin: 0;
+      font-size: 0.80rem;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      line-height: 1.5;
+      color: var(--text-muted);
+    }
+
+    .confirm-actions {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
       gap: 10px;
-      padding: 12px 14px;
+    }
+
+    .confirm-btn {
+      appearance: none;
+      padding: 10px 14px;
       border-radius: 8px;
-      background: rgba(65, 16, 16, 0.56);
-      border: 1px solid rgba(220, 69, 61, 0.65);
+      font-family: var(--font-serif);
+      font-size: 0.88rem;
+      font-weight: 800;
+      letter-spacing: 0.1em;
+      cursor: pointer;
     }
 
-    .menu-confirm-box.open {
-      display: flex;
+    .confirm-btn.cancel {
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      background: rgba(255, 255, 255, 0.08);
+      color: var(--text-main);
     }
 
-    .menu-confirm-actions {
-      display: flex;
-      gap: 8px;
-      justify-content: flex-end;
+    .confirm-btn.cancel:hover {
+      background: rgba(255, 255, 255, 0.14);
+    }
+
+    .confirm-btn.danger {
+      border: 1px solid rgba(220, 69, 61, 0.72);
+      background: rgba(168, 36, 32, 0.82);
+      color: #fff5f4;
+    }
+
+    .confirm-btn.danger:hover {
+      background: rgba(196, 44, 38, 0.92);
     }
 
     .result-melds {
@@ -3101,9 +3183,9 @@
       #menuModal .modal-card.menu-card {
         width: min(640px, 94vw);
         max-height: 94dvh;
-        padding: 10px 16px;
-        gap: 8px 16px;
-        overflow: hidden;
+        padding: 9px 14px;
+        gap: 6px 14px;
+        overflow-y: auto;
         display: grid;
         grid-template-columns: 1.15fr 0.85fr;
         align-items: start;
@@ -3111,40 +3193,78 @@
 
       #menuModal .modal-title {
         grid-column: 1 / -1;
-        font-size: 1.0rem;
+        font-size: 0.96rem;
       }
 
       #menuModal .menu-audio-section {
         grid-column: 1;
-        padding: 8px 12px;
-        gap: 6px;
+        padding: 7px 11px;
+        gap: 5px;
       }
 
       #menuModal .menu-col-right {
         grid-column: 2;
         display: flex;
         flex-direction: column;
-        gap: 8px;
+        gap: 6px;
         min-width: 0;
       }
 
       #menuModal .menu-section {
-        padding: 8px 12px;
-        gap: 6px;
+        padding: 6px 10px;
+        gap: 5px;
       }
 
       #menuModal .menu-btn-stack {
-        gap: 6px;
+        gap: 5px;
       }
 
       #menuModal .menu-action-btn {
-        padding: 7px 12px;
-        font-size: 0.82rem;
+        padding: 6px 10px;
+        font-size: 0.78rem;
       }
 
-      #menuModal .menu-confirm-box {
-        padding: 8px 10px;
-        gap: 6px;
+      .modal-card.confirm-card {
+        padding: 14px 18px;
+        gap: 10px;
+      }
+    }
+
+    /* Skin Unlock Mini Toast Notification */
+    .skin-unlock-toast {
+      position: fixed;
+      top: calc(18px + env(safe-area-inset-top, 0px));
+      left: 50%;
+      z-index: 260;
+      pointer-events: none;
+      padding: 8px 18px;
+      border-radius: 999px;
+      background: rgba(10, 18, 15, 0.88);
+      border: 1px solid rgba(232, 197, 110, 0.72);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.68), 0 0 14px rgba(232, 197, 110, 0.20);
+      backdrop-filter: blur(6px);
+      -webkit-backdrop-filter: blur(6px);
+      color: #E8C56E;
+      font-family: var(--font-serif);
+      font-size: 0.82rem;
+      font-weight: 800;
+      letter-spacing: 0.14em;
+      white-space: nowrap;
+      opacity: 0;
+      transform: translate(-50%, -10px);
+      transition: opacity 0.28s ease, transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .skin-unlock-toast.visible {
+      opacity: 1;
+      transform: translate(-50%, 0);
+    }
+
+    @media (max-height: 500px) {
+      .skin-unlock-toast {
+        top: calc(8px + env(safe-area-inset-top, 0px));
+        padding: 6px 14px;
+        font-size: 0.74rem;
       }
     }
   </style>
@@ -3363,24 +3483,19 @@
           </div>
         </div>
 
-        <div class="menu-confirm-box menu-game-only" id="menuConfirmBox">
-          <div id="menuConfirmText" style="font-size:0.9rem;font-weight:700;color:#fbd5d2;">Proceed with this action?</div>
-          <div class="menu-confirm-actions">
-            <button class="btn-hud" id="btnMenuConfirmNo" type="button" style="padding:6px 14px;font-size:0.82rem;">CANCEL</button>
-            <button class="btn-primary retry" id="btnMenuConfirmYes" type="button" style="padding:6px 14px;font-size:0.82rem;">CONFIRM</button>
-          </div>
-        </div>
-
         <div class="menu-btn-stack menu-game-only">
+          <button class="menu-action-btn" id="btnMenuGallery" type="button">GALLERY</button>
           <button class="menu-action-btn danger" id="btnMenuRestart" type="button">RESTART</button>
           <button class="menu-action-btn danger" id="btnMenuTitle" type="button">BACK TO TITLE</button>
         </div>
+
+        <button class="menu-action-btn reset-data-btn menu-title-only" id="btnMenuResetData" type="button">RESET DATA</button>
       </div>
     </div>
   </div>
 
   <!-- Gallery Modal (English Only) -->
-  <div class="modal-backdrop menu-layer" id="galleryModal" role="dialog" aria-modal="true">
+  <div class="modal-backdrop yaku-layer" id="galleryModal" role="dialog" aria-modal="true">
     <div class="modal-card gallery-card" id="galleryCard" data-active-tab="tiles">
       <div class="gallery-header">
         <h2 class="gallery-title">GALLERY</h2>
@@ -3405,6 +3520,32 @@
       </div>
     </div>
   </div>
+
+  <!-- Reset Data Confirmation Modal -->
+  <div class="modal-backdrop confirm-layer" id="resetConfirmModal" role="dialog" aria-modal="true" aria-labelledby="resetConfirmTitle">
+    <div class="modal-card confirm-card">
+      <h3 class="confirm-title" id="resetConfirmTitle">RESET DATA?</h3>
+      <p class="confirm-body">BEST SCORE, YAKU, AND SKINS WILL BE CLEARED.</p>
+      <div class="confirm-actions">
+        <button class="confirm-btn cancel" id="btnResetCancel" type="button">CANCEL</button>
+        <button class="confirm-btn danger" id="btnResetConfirm" type="button">RESET</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- In-Game Restart / Back to Title Confirmation Modal -->
+  <div class="modal-backdrop confirm-layer" id="menuConfirmBox" role="dialog" aria-modal="true" aria-labelledby="menuConfirmTitle">
+    <div class="modal-card confirm-card">
+      <h3 class="confirm-title" id="menuConfirmTitle">RESTART?</h3>
+      <p class="confirm-body" id="menuConfirmText">CURRENT RUN WILL RESTART FROM ROUND 0.</p>
+      <div class="confirm-actions">
+        <button class="confirm-btn cancel" id="btnMenuConfirmNo" type="button">CANCEL</button>
+        <button class="confirm-btn danger" id="btnMenuConfirmYes" type="button">CONFIRM</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="skin-unlock-toast" id="skinUnlockToast" role="status" aria-live="polite" aria-atomic="true"></div>
 
   <script src="./assets/vendor/three.min.js"></script>
   <script src="./js/game-logic.js"></script>

@@ -197,7 +197,7 @@
     pendingNextMaxWall: BASE_MAX_WALL_SIZE
   };
 
-  registerGlobalLogicDebug({ state });
+  registerGlobalLogicDebug({ state, recordProgress });
 
   const dom = {
     appShell: document.getElementById("appShell"),
@@ -270,11 +270,18 @@
     sliderBgm: document.getElementById("sliderBgm"),
     btnToggleFastMode: document.getElementById("btnToggleFastMode"),
     menuConfirmBox: document.getElementById("menuConfirmBox"),
+    menuConfirmTitle: document.getElementById("menuConfirmTitle"),
     menuConfirmText: document.getElementById("menuConfirmText"),
     btnMenuConfirmNo: document.getElementById("btnMenuConfirmNo"),
     btnMenuConfirmYes: document.getElementById("btnMenuConfirmYes"),
     btnMenuRestart: document.getElementById("btnMenuRestart"),
-    btnMenuTitle: document.getElementById("btnMenuTitle")
+    btnMenuTitle: document.getElementById("btnMenuTitle"),
+    btnMenuGallery: document.getElementById("btnMenuGallery"),
+    btnMenuResetData: document.getElementById("btnMenuResetData"),
+    resetConfirmModal: document.getElementById("resetConfirmModal"),
+    btnResetCancel: document.getElementById("btnResetCancel"),
+    btnResetConfirm: document.getElementById("btnResetConfirm"),
+    skinUnlockToast: document.getElementById("skinUnlockToast")
   };
 
   let renderer = null;
@@ -331,6 +338,56 @@
     }
   }
 
+  const SKIN_UNLOCK_TOAST_LABELS = {
+    monotone: "SKIN UNLOCKED: MONOTONE",
+    gold: "SKIN UNLOCKED: GOLD",
+    black_gold: "SKIN UNLOCKED: BLACK GOLD"
+  };
+
+  const skinToastQueue = [];
+  let skinToastActive = false;
+  let skinToastHideTimer = null;
+  let skinToastNextTimer = null;
+
+  function drainSkinToastQueue() {
+    if (skinToastActive || skinToastQueue.length === 0 || !dom.skinUnlockToast) return;
+    skinToastActive = true;
+    const entry = skinToastQueue.shift();
+    const holdMs = Math.max(800, Number(entry && entry.durationMs) || 2800);
+    dom.skinUnlockToast.textContent = entry ? entry.text : "";
+    dom.skinUnlockToast.classList.remove("visible");
+    void dom.skinUnlockToast.offsetWidth;
+    dom.skinUnlockToast.classList.add("visible");
+
+    if (skinToastHideTimer) window.clearTimeout(skinToastHideTimer);
+    if (skinToastNextTimer) window.clearTimeout(skinToastNextTimer);
+
+    skinToastHideTimer = window.setTimeout(() => {
+      skinToastHideTimer = null;
+      if (dom.skinUnlockToast) {
+        dom.skinUnlockToast.classList.remove("visible");
+      }
+    }, holdMs);
+
+    skinToastNextTimer = window.setTimeout(() => {
+      skinToastNextTimer = null;
+      skinToastActive = false;
+      drainSkinToastQueue();
+    }, holdMs + 320);
+  }
+
+  function enqueueToast(text, durationMs = 2800) {
+    if (!text) return;
+    skinToastQueue.push({ text: String(text), durationMs });
+    drainSkinToastQueue();
+  }
+
+  function enqueueSkinUnlockToast(skinId) {
+    const label = SKIN_UNLOCK_TOAST_LABELS[skinId];
+    if (!label) return;
+    enqueueToast(label, 2800);
+  }
+
   function recordProgress({ score = 0, round = 0, win = null } = {}) {
     let changed = false;
     const cleanScore = Math.max(0, Math.floor(Number(score) || 0));
@@ -345,8 +402,10 @@
     }
 
     const skinSet = new Set(progress.unlockedSkins);
+    const newlyUnlockedSkins = [];
     if (cleanRound >= 20 && !skinSet.has("monotone")) {
       skinSet.add("monotone");
+      newlyUnlockedSkins.push("monotone");
       changed = true;
     }
 
@@ -380,10 +439,12 @@
       progress.achievedYaku = Array.from(yakuSet);
       if (win.hasOsechinko && !skinSet.has("gold")) {
         skinSet.add("gold");
+        newlyUnlockedSkins.push("gold");
         changed = true;
       }
       if (progress.achievedYaku.length >= YAKU_CATALOG.length && !skinSet.has("black_gold")) {
         skinSet.add("black_gold");
+        newlyUnlockedSkins.push("black_gold");
         changed = true;
       }
     }
@@ -392,6 +453,9 @@
     if (changed) {
       saveProgress(progress);
       renderTitleBestScore();
+    }
+    for (const skinId of newlyUnlockedSkins) {
+      enqueueSkinUnlockToast(skinId);
     }
   }
 
@@ -582,7 +646,7 @@
 
       dom.diceCube.style.transition = `transform ${rollMs}ms cubic-bezier(0.16, 0.88, 0.22, 1)`;
       dom.diceCube.style.transform = `rotateX(${finalRx}deg) rotateY(${finalRy}deg)`;
-      SoundFX.diceRoll();
+      SoundFX.diceRoll(fast);
 
       function finish(wasSkipped) {
         if (settled) return;
@@ -834,8 +898,11 @@
     state.pendingNextWallCount = INITIAL_WALL_SIZE;
     state.pendingNextMaxWall = BASE_MAX_WALL_SIZE;
 
+    galleryReturnToMenu = false;
+    closeResetConfirmModal();
     dom.titleScreen.classList.remove("open");
     dom.menuModal.classList.remove("open");
+    if (dom.galleryModal) dom.galleryModal.classList.remove("open");
     dom.menuConfirmBox.classList.remove("open");
     dom.roundClearModal.classList.remove("open");
     dom.gameOverModal.classList.remove("open");
@@ -866,8 +933,11 @@
     state.roundStartWallCount = INITIAL_WALL_SIZE + INITIAL_HAND_SIZE;
     state.undealtHandCount = 0;
 
+    galleryReturnToMenu = false;
+    closeResetConfirmModal();
     dom.menuConfirmBox.classList.remove("open");
     dom.menuModal.classList.remove("open");
+    if (dom.galleryModal) dom.galleryModal.classList.remove("open");
     dom.roundClearModal.classList.remove("open");
     dom.gameOverModal.classList.remove("open");
     dom.choiceBanner.classList.remove("open");
@@ -1734,8 +1804,16 @@
     renderGallery();
   }
 
-  function openGallery() {
+  let galleryReturnToMenu = false;
+
+  function openGallery({ fromMenu = false } = {}) {
     progress = loadProgress();
+    galleryReturnToMenu = Boolean(fromMenu);
+    if (galleryReturnToMenu) {
+      state.pendingConfirmAction = null;
+      dom.menuConfirmBox.classList.remove("open");
+      dom.menuModal.classList.remove("open");
+    }
     activeGalleryTab = "tiles";
     renderGallery();
     dom.galleryModal.classList.add("open");
@@ -1743,6 +1821,11 @@
 
   function closeGallery() {
     dom.galleryModal.classList.remove("open");
+    if (galleryReturnToMenu) {
+      galleryReturnToMenu = false;
+      renderAudioMenuUI();
+      dom.menuModal.classList.add("open");
+    }
   }
 
   function openMenu(fromTitle = false) {
@@ -1762,16 +1845,57 @@
   function closeMenu() {
     state.paused = false;
     state.pendingConfirmAction = null;
+    galleryReturnToMenu = false;
     dom.menuConfirmBox.classList.remove("open");
     dom.menuModal.classList.remove("open");
+    if (dom.galleryModal) dom.galleryModal.classList.remove("open");
+    closeResetConfirmModal();
     renderActionPopup();
     syncBoard(null);
   }
 
-  function askMenuConfirm(actionKey, message) {
+  function openResetConfirmModal() {
+    state.pendingConfirmAction = null;
+    if (dom.menuConfirmBox) dom.menuConfirmBox.classList.remove("open");
+    if (dom.resetConfirmModal) dom.resetConfirmModal.classList.add("open");
+  }
+
+  function closeResetConfirmModal() {
+    if (dom.resetConfirmModal) dom.resetConfirmModal.classList.remove("open");
+  }
+
+  function performDataReset() {
+    try {
+      if (window.localStorage) {
+        window.localStorage.removeItem(PROGRESS_STORAGE_KEY);
+      }
+    } catch (_) {
+      // Ignore storage removal errors
+    }
+    progress = createDefaultProgress();
+    setActiveSkin("normal");
+    if (renderer && typeof renderer.invalidateTileMaterials === "function") {
+      renderer.invalidateTileMaterials();
+    }
+    renderTitleBestScore();
+    renderHUD();
+    renderGallery();
+    closeResetConfirmModal();
+    enqueueToast("DATA RESET", 2000);
+  }
+
+  function closeMenuConfirmModal() {
+    state.pendingConfirmAction = null;
+    if (dom.menuConfirmBox) dom.menuConfirmBox.classList.remove("open");
+  }
+
+  function askMenuConfirm(actionKey, titleText, bodyText, confirmLabel = "CONFIRM") {
+    closeResetConfirmModal();
     state.pendingConfirmAction = actionKey;
-    dom.menuConfirmText.textContent = message;
-    dom.menuConfirmBox.classList.add("open");
+    if (dom.menuConfirmTitle) dom.menuConfirmTitle.textContent = titleText;
+    if (dom.menuConfirmText) dom.menuConfirmText.textContent = bodyText;
+    if (dom.btnMenuConfirmYes) dom.btnMenuConfirmYes.textContent = confirmLabel;
+    if (dom.menuConfirmBox) dom.menuConfirmBox.classList.add("open");
   }
 
   function bindEvents() {
@@ -1843,6 +1967,11 @@
 
     // Menu / Setting modal
     dom.btnMenu.addEventListener("click", () => openMenu(false));
+    if (dom.btnMenuGallery) {
+      dom.btnMenuGallery.addEventListener("click", () => {
+        openGallery({ fromMenu: true });
+      });
+    }
     dom.btnMenuClose.addEventListener("click", closeMenu);
     dom.menuModal.addEventListener("click", (e) => {
       if (e.target === dom.menuModal) closeMenu();
@@ -1873,22 +2002,23 @@
     }
 
     dom.btnMenuRestart.addEventListener("click", () => {
-      askMenuConfirm("restart", "Restart from ROUND 0?");
+      askMenuConfirm("restart", "RESTART?", "CURRENT RUN WILL RESTART FROM ROUND 0.", "RESTART");
     });
 
     dom.btnMenuTitle.addEventListener("click", () => {
-      askMenuConfirm("title", "Return to Title Screen?");
+      askMenuConfirm("title", "BACK TO TITLE?", "CURRENT RUN PROGRESS WILL BE LOST.", "CONFIRM");
     });
 
-    dom.btnMenuConfirmNo.addEventListener("click", () => {
-      state.pendingConfirmAction = null;
-      dom.menuConfirmBox.classList.remove("open");
-    });
+    dom.btnMenuConfirmNo.addEventListener("click", closeMenuConfirmModal);
+    if (dom.menuConfirmBox) {
+      dom.menuConfirmBox.addEventListener("click", (e) => {
+        if (e.target === dom.menuConfirmBox) closeMenuConfirmModal();
+      });
+    }
 
     dom.btnMenuConfirmYes.addEventListener("click", () => {
       const act = state.pendingConfirmAction;
-      state.pendingConfirmAction = null;
-      dom.menuConfirmBox.classList.remove("open");
+      closeMenuConfirmModal();
       if (act === "restart") {
         startNewGame();
       } else if (act === "title") {
@@ -1896,8 +2026,31 @@
       }
     });
 
+    if (dom.btnMenuResetData) {
+      dom.btnMenuResetData.addEventListener("click", openResetConfirmModal);
+    }
+    if (dom.btnResetCancel) {
+      dom.btnResetCancel.addEventListener("click", closeResetConfirmModal);
+    }
+    if (dom.btnResetConfirm) {
+      dom.btnResetConfirm.addEventListener("click", performDataReset);
+    }
+    if (dom.resetConfirmModal) {
+      dom.resetConfirmModal.addEventListener("click", (e) => {
+        if (e.target === dom.resetConfirmModal) closeResetConfirmModal();
+      });
+    }
+
     document.addEventListener("keydown", (e) => {
       if (e.key === "Escape") {
+        if (dom.menuConfirmBox && dom.menuConfirmBox.classList.contains("open")) {
+          closeMenuConfirmModal();
+          return;
+        }
+        if (dom.resetConfirmModal && dom.resetConfirmModal.classList.contains("open")) {
+          closeResetConfirmModal();
+          return;
+        }
         if (dom.galleryModal && dom.galleryModal.classList.contains("open")) {
           closeGallery();
           return;
