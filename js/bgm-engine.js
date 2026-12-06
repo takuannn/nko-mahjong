@@ -110,6 +110,9 @@
       this.isGameOverMuffled = false;
       this.isTearingDown = false;
       this.lifecycleBound = false;
+      this._needsWakeCheck = false;
+      this._zombieCheckTimer = null;
+      this._lastGestureTs = 0;
 
       this._bindLifecycleEvents();
     }
@@ -232,52 +235,159 @@
 
       if (typeof document !== "undefined" && document.addEventListener) {
         document.addEventListener("visibilitychange", () => {
-          if (document.visibilityState === "hidden") {
+          if (document.hidden || document.visibilityState === "hidden") {
+            this._needsWakeCheck = true;
             this._pauseScheduler();
             return;
           }
-          if (document.visibilityState === "visible" && !this.isTearingDown && this.ctx && this.ctx.state !== "closed") {
-            const onResumed = () => {
-              if (this.isTearingDown || !this.ctx || this.ctx.state !== "running") return;
-              this._syncBgmGain(0.08);
-              if (this.bgmStarted) {
-                this.nextNoteTime = this.ctx.currentTime + 0.08;
-                this._startScheduler();
-              }
-            };
-            if (this.ctx.state === "suspended" || this.ctx.state === "interrupted") {
-              this.ctx.resume().then(onResumed).catch(() => {});
-            } else {
-              onResumed();
-            }
-          }
+          this._handleResumeEvent();
         });
       }
 
-      window.addEventListener("pagehide", () => this._teardown());
+      window.addEventListener("pagehide", () => {
+        this._needsWakeCheck = true;
+        this._teardown();
+      });
       window.addEventListener("beforeunload", () => this._teardown());
+      window.addEventListener("focus", () => this._handleResumeEvent());
+      window.addEventListener("blur", () => {
+        this._needsWakeCheck = true;
+      });
       window.addEventListener("pageshow", (e) => {
         this.isTearingDown = false;
+        this._needsWakeCheck = true;
         if (e && e.persisted) {
-          // Reset potentially zombied AudioContext after bfcache restore
-          this._stopBgmNodes();
-          this.ctx = null;
-          this.masterOut = null;
-          this.noiseCache = null;
-          this.unlock().catch(() => {});
+          this._rebuildAudioContext();
           return;
         }
-        if (this.masterOut && this.ctx && this.ctx.state !== "closed") {
+        this._handleResumeEvent();
+      });
+
+      const onGesture = () => this.onUserGesture();
+      window.addEventListener("pointerdown", onGesture, { passive: true });
+      window.addEventListener("touchstart", onGesture, { passive: true });
+    }
+
+    _playSilentUnlockBuffer(ctx) {
+      if (!ctx || ctx.state === "closed") return;
+      try {
+        const buf = ctx.createBuffer(1, 1, ctx.sampleRate || 44100);
+        const src = ctx.createBufferSource();
+        src.buffer = buf;
+        src.connect(ctx.destination);
+        src.start(0);
+      } catch (_) {
+        // Ignore silent unlock failure
+      }
+    }
+
+    _rebuildAudioContext() {
+      if (this._zombieCheckTimer) {
+        window.clearTimeout(this._zombieCheckTimer);
+        this._zombieCheckTimer = null;
+      }
+      const oldCtx = this.ctx;
+      this._stopBgmNodes();
+      this.ctx = null;
+      this.masterOut = null;
+      this.noiseCache = null;
+      this.bgmPreparing = false;
+      this.unlocking = false;
+      if (oldCtx && oldCtx.state !== "closed") {
+        try {
+          oldCtx.close().catch(() => {});
+        } catch (_) {}
+      }
+      this._needsWakeCheck = false;
+      const freshCtx = this._ensureCtx();
+      if (freshCtx) {
+        this._playSilentUnlockBuffer(freshCtx);
+      }
+      this.unlock().catch(() => {});
+    }
+
+    _scheduleZombieCheck() {
+      if (this._zombieCheckTimer || this.isTearingDown || !this.ctx || this.ctx.state === "closed") {
+        return;
+      }
+      if (this.getEffectiveBgmGain() <= 0.001 && this.getEffectiveSeGain() <= 0.001) {
+        return;
+      }
+      const trackedCtx = this.ctx;
+      const startTime = trackedCtx.currentTime;
+      this._zombieCheckTimer = window.setTimeout(() => {
+        this._zombieCheckTimer = null;
+        if (typeof document !== "undefined" && document.hidden) return;
+        if (this.isTearingDown || this.ctx !== trackedCtx || trackedCtx.state === "closed") return;
+        if (this.getEffectiveBgmGain() <= 0.001 && this.getEffectiveSeGain() <= 0.001) return;
+        if (trackedCtx.currentTime <= startTime + 0.0005) {
+          this._rebuildAudioContext();
+        } else {
+          this._needsWakeCheck = false;
+        }
+      }, 150);
+    }
+
+    _handleResumeEvent() {
+      if (typeof document !== "undefined" && document.hidden) return;
+      this.isTearingDown = false;
+      this._needsWakeCheck = true;
+      if (!this.ctx || this.ctx.state === "closed") {
+        this.unlock().catch(() => {});
+        return;
+      }
+      if (this.masterOut && this.masterOut.context === this.ctx) {
+        const curGain = this.masterOut.gain.value;
+        if (!Number.isFinite(curGain) || curGain < 0.1) {
           try {
             const now = this.ctx.currentTime;
             this.masterOut.gain.cancelScheduledValues(now);
             this.masterOut.gain.setValueAtTime(0.78, now);
           } catch (_) {}
         }
-        if (!this.isAudioActive()) {
-          this.unlock().catch(() => {});
+      }
+      const onResumed = () => {
+        if (this.isTearingDown || !this.ctx || this.ctx.state !== "running") return;
+        this._syncBgmGain(0.08);
+        if (this.bgmStarted) {
+          this.nextNoteTime = this.ctx.currentTime + 0.05;
+          this._startScheduler();
+        } else if (!this.bgmPreparing) {
+          this._startBgmLoop();
         }
-      });
+      };
+      if (this.ctx.state === "suspended" || this.ctx.state === "interrupted") {
+        this.ctx.resume().then(onResumed).catch(() => {});
+      } else {
+        onResumed();
+      }
+    }
+
+    onUserGesture() {
+      const nowPerf = typeof performance !== "undefined" ? performance.now() : Date.now();
+      if (nowPerf - this._lastGestureTs < 40) return;
+      this._lastGestureTs = nowPerf;
+      if (typeof document !== "undefined" && document.hidden) return;
+      this.isTearingDown = false;
+      const ctx = this._ensureCtx();
+      if (!ctx) return;
+
+      if (ctx.state !== "running") {
+        this._playSilentUnlockBuffer(ctx);
+        try {
+          ctx.resume().catch(() => {});
+        } catch (_) {}
+        this.unlock().catch(() => {});
+      } else if (!this.isAudioActive()) {
+        this.unlock().catch(() => {});
+      } else if (this.bgmStarted && this.schedulerId === null) {
+        this.nextNoteTime = ctx.currentTime + 0.05;
+        this._startScheduler();
+      }
+
+      if (this._needsWakeCheck) {
+        this._scheduleZombieCheck();
+      }
     }
 
     _getMasterOut(audio) {
@@ -357,6 +467,10 @@
     _teardown() {
       if (this.isTearingDown) return;
       this.isTearingDown = true;
+      if (this._zombieCheckTimer) {
+        window.clearTimeout(this._zombieCheckTimer);
+        this._zombieCheckTimer = null;
+      }
 
       this._stopBgmNodes();
       if (this.ctx && this.ctx.state !== "closed") {
@@ -1158,27 +1272,47 @@
       const key = String(cutinKey || "").toUpperCase();
 
       if (variant === "secret") {
-        this._duckBgm(1750);
-        this._playNoiseBurst(380, 1.0, 0.34, 0.62, 0, 4600);
+        this._duckBgm(2100);
+        // Stage 1 (0.00s): Sub impact + P5/octave build + rising golden bells
+        this._playNoiseBurst(380, 1.0, 0.36, 0.62, 0, 4800);
         this._tone(110, 0.58, "sine", 0.58, 0, 28);
-        this._tone(73, 0.68, "sine", 0.52, 0, 26);
-        this._brassChord([73.42, 146.83, 220, 293.66, 329.63, 440, 587.33], 1.25, 0.30, 0.02, 4800, 1200);
-        this._bellHit(293.66, 1.05, 0.18, 0.02);
-        this._bellHit(587.33, 1.00, 0.16, 0.10);
-        this._bellHit(880.0, 1.05, 0.16, 0.18);
-        this._bellHit(1174.66, 1.15, 0.16, 0.26);
+        this._tone(73.42, 0.72, "sine", 0.54, 0, 26);
+        this._clearChord([146.83, 220.0, 293.66, 440.0], 0.32, 0.38, 0.0, 4000, 1500);
+        this._sparkleBell(880.0, 0.72, 0.24, 0.04);
+        this._sparkleBell(1174.66, 0.80, 0.26, 0.14);
+
+        // Stage 2 (0.20s): Full radiant D Major (with F#4 = 369.99Hz) + 3 bells + high golden shimmer
+        this._clearChord([73.42, 146.83, 220.0, 293.66, 369.99, 440.0, 587.33, 739.99, 880.0], 1.55, 0.44, 0.20, 5200, 1400);
+        this._brassChord([73.42, 146.83, 220.0, 293.66, 369.99, 440.0, 587.33, 880.0], 1.55, 0.28, 0.20, 4600, 1200);
+        this._bellHit(293.66, 1.25, 0.22, 0.20);
+        this._bellHit(587.33, 1.30, 0.20, 0.23);
+        this._bellHit(880.0, 1.35, 0.18, 0.26);
+        this._sparkleBell(1760.0, 0.90, 0.28, 0.24);
+        this._sparkleBell(2349.32, 1.05, 0.28, 0.34);
+        this._sparkleBell(1760.0, 1.15, 0.20, 0.50);
+        this._sparkleBell(2349.32, 1.25, 0.22, 0.62);
         return;
       }
 
       if (variant === "san" || variant === "yakuman") {
-        // Unified epic SE for both SAN-* and KAZOE YAKUMAN
-        this._duckBgm(1250);
-        this._playNoiseBurst(600, 1.2, 0.22, 0.52, 0, 4200);
-        this._tone(120, 0.42, "sine", 0.54, 0, 32);
-        this._brassChord([146.83, 220, 293.66, 349.23, 440], 0.78, 0.26, 0.02, 3800, 1100);
-        this._bellHit(440.0, 0.55, 0.14, 0.02);
-        this._bellHit(587.33, 0.62, 0.14, 0.10);
-        this._bellHit(880.0, 0.72, 0.15, 0.18);
+        // Two-stage grand yakuman fanfare for both SAN-* and KAZOE YAKUMAN
+        this._duckBgm(1600);
+        // Stage 1 (0.00s): Sub drop (120Hz->30Hz) + P5/octave chord + ascending bells (880Hz -> 1174.66Hz)
+        this._playNoiseBurst(620, 1.15, 0.24, 0.54, 0, 4400);
+        this._tone(120, 0.46, "sine", 0.58, 0, 30);
+        this._clearChord([146.83, 220.0, 293.66, 440.0], 0.36, 0.38, 0.0, 3600, 1400);
+        this._sparkleBell(880.0, 0.42, 0.22, 0.0);
+        this._sparkleBell(1174.66, 0.48, 0.24, 0.11);
+
+        // Stage 2 (0.22s): Full 7-note octave chord (73.42..880Hz, 1.15s) + 2 bells + dual high bells + 0.44s shimmer
+        this._tone(73.42, 0.85, "sine", 0.46, 0.22, 72.5);
+        this._clearChord([73.42, 146.83, 220.0, 293.66, 440.0, 587.33, 880.0], 1.15, 0.42, 0.22, 4600, 1300);
+        this._brassChord([73.42, 146.83, 220.0, 293.66, 440.0, 587.33, 880.0], 1.15, 0.24, 0.22, 4000, 1100);
+        this._bellHit(293.66, 0.95, 0.20, 0.22);
+        this._bellHit(587.33, 1.05, 0.18, 0.24);
+        this._sparkleBell(1174.66, 0.78, 0.28, 0.22);
+        this._sparkleBell(1760.0, 0.72, 0.22, 0.22);
+        this._sparkleBell(1760.0, 0.92, 0.20, 0.44);
         return;
       }
 

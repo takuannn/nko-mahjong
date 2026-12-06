@@ -27,6 +27,16 @@
     G: "#5E4010"
   };
 
+  const MONOTONE_TILE_COLORS = {
+    A: "#332924",
+    B: "#472222",
+    C: "#222E3A",
+    D: "#332936",
+    E: "#243329",
+    F: "#453112",
+    G: "#5E4010"
+  };
+
   // Clean matte-white/ivory front + traditional orange back; Dora = subtle pale crimson aura; Rinshan = matte dusty cyan
   const TILE_BODY_PALETTE = {
     normal: {
@@ -94,7 +104,8 @@
         faceBottom: "#ECECEC",
         side: "#E2E4E6",
         back: "#2C3035",
-        glyphColor: "#181A1C",
+        glyphColor: null,
+        glyphColorMap: MONOTONE_TILE_COLORS,
         roughness: 0.78,
         metalness: 0.02,
         faceRoughness: 0.80,
@@ -107,7 +118,8 @@
         faceBottom: "#E2D5BE",
         side: "#DDD0B8",
         back: "#7A6348",
-        glyphColor: "#2B2118",
+        glyphColor: null,
+        glyphColorMap: MONOTONE_TILE_COLORS,
         roughness: 0.78,
         metalness: 0.02,
         faceRoughness: 0.80,
@@ -494,7 +506,7 @@
       ctx.lineWidth = 1.6;
       ctx.stroke(path2d);
     } else {
-      ctx.fillStyle = pal.glyphColor || TILE_COLORS[type];
+      ctx.fillStyle = (pal.glyphColorMap && pal.glyphColorMap[type]) || pal.glyphColor || TILE_COLORS[type];
       ctx.fill(path2d, "evenodd");
       ctx.strokeStyle = pal.darkFace ? "rgba(70, 48, 12, 0.45)" : "rgba(22, 16, 12, 0.38)";
       ctx.lineWidth = 1.6;
@@ -575,7 +587,7 @@
     ctx.save();
     ctx.translate(ox, oy);
     ctx.scale(gs / 120, gs / 120);
-    ctx.fillStyle = pal.glyphColor || TILE_COLORS[type];
+    ctx.fillStyle = (pal.glyphColorMap && pal.glyphColorMap[type]) || pal.glyphColor || TILE_COLORS[type];
     ctx.fill(path2d, "evenodd");
     ctx.restore();
 
@@ -585,6 +597,7 @@
   NS.TileAssets = {
     GLYPH_PATHS,
     TILE_COLORS,
+    MONOTONE_TILE_COLORS,
     TILE_BODY_PALETTE,
     TILE_SKINS,
     getSkinConfig,

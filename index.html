@@ -654,62 +654,116 @@
     }
 
     /* 2D Tile & HUD Skins */
-    :root[data-tile-skin="monotone"] .tile:not(.tile-G):not(.gallery-secret-tile):not(.skin-locked-tile),
-    [data-skin-preview="monotone"] .tile:not(.tile-G):not(.gallery-secret-tile):not(.skin-locked-tile) {
-      --tile-color: #181A1C;
+    :root[data-tile-skin="monotone"] .tile:not(.tile-G):not(.gallery-secret-tile):not(.skin-locked-tile) {
       --tile-back-shadow: #2C3035;
       background: linear-gradient(178deg, #F8F8F8 0%, #ECECEC 100%);
       border-color: #D2D5D9;
     }
 
-    :root[data-tile-skin="monotone"] .tile.rinshan-tile:not(.tile-G):not(.gallery-secret-tile):not(.skin-locked-tile),
-    [data-skin-preview="monotone"] .tile.rinshan-tile:not(.tile-G):not(.gallery-secret-tile):not(.skin-locked-tile) {
-      --tile-color: #2B2118;
+    :root[data-tile-skin="monotone"] .tile.rinshan-tile:not(.tile-G):not(.gallery-secret-tile):not(.skin-locked-tile) {
       --tile-back-shadow: #7A6348;
       background: linear-gradient(178deg, #EDE4D3 0%, #E2D5BE 100%);
       border-color: #CEC0A8;
     }
 
-    :root[data-tile-skin="gold"] .tile:not(.tile-G):not(.gallery-secret-tile):not(.skin-locked-tile),
-    [data-skin-preview="gold"] .tile:not(.tile-G):not(.gallery-secret-tile):not(.skin-locked-tile) {
+    :root[data-tile-skin="monotone"] .tile.tile-A:not(.gallery-secret-tile):not(.skin-locked-tile),
+    :root[data-tile-skin="monotone"] .dice-face-svg.tile-A { --tile-color: #332924; }
+    :root[data-tile-skin="monotone"] .tile.tile-B:not(.gallery-secret-tile):not(.skin-locked-tile),
+    :root[data-tile-skin="monotone"] .dice-face-svg.tile-B { --tile-color: #472222; }
+    :root[data-tile-skin="monotone"] .tile.tile-C:not(.gallery-secret-tile):not(.skin-locked-tile),
+    :root[data-tile-skin="monotone"] .dice-face-svg.tile-C { --tile-color: #222E3A; }
+    :root[data-tile-skin="monotone"] .tile.tile-D:not(.gallery-secret-tile):not(.skin-locked-tile),
+    :root[data-tile-skin="monotone"] .dice-face-svg.tile-D { --tile-color: #332936; }
+    :root[data-tile-skin="monotone"] .tile.tile-E:not(.gallery-secret-tile):not(.skin-locked-tile),
+    :root[data-tile-skin="monotone"] .dice-face-svg.tile-E { --tile-color: #243329; }
+    :root[data-tile-skin="monotone"] .tile.tile-F:not(.gallery-secret-tile):not(.skin-locked-tile),
+    :root[data-tile-skin="monotone"] .dice-face-svg.tile-F { --tile-color: #453112; }
+
+    :root[data-tile-skin="gold"] .tile:not(.tile-G):not(.gallery-secret-tile):not(.skin-locked-tile) {
       --tile-color: #5E4010;
       --tile-back-shadow: #9A6C1B;
       background: linear-gradient(135deg, #F3E2AC 0%, #CFA952 48%, #A87F2E 100%);
       border-color: #E6CE8A;
     }
 
-    :root[data-tile-skin="gold"] .tile.rinshan-tile:not(.tile-G):not(.gallery-secret-tile):not(.skin-locked-tile),
-    [data-skin-preview="gold"] .tile.rinshan-tile:not(.tile-G):not(.gallery-secret-tile):not(.skin-locked-tile) {
+    :root[data-tile-skin="gold"] .tile.rinshan-tile:not(.tile-G):not(.gallery-secret-tile):not(.skin-locked-tile) {
       --tile-color: #3A424D;
       --tile-back-shadow: #C8CDD4;
       background: linear-gradient(135deg, #EAECEF 0%, #DFE3E8 50%, #D4D8DF 100%);
       border-color: #C4CAD3;
     }
 
-    :root[data-tile-skin="black_gold"] .tile:not(.tile-G):not(.gallery-secret-tile):not(.skin-locked-tile),
-    [data-skin-preview="black_gold"] .tile:not(.tile-G):not(.gallery-secret-tile):not(.skin-locked-tile) {
+    :root[data-tile-skin="black_gold"] .tile:not(.tile-G):not(.gallery-secret-tile):not(.skin-locked-tile) {
       --tile-color: #E8C56E;
       --tile-back-shadow: #101216;
       background: linear-gradient(135deg, #14171B 0%, #1E2228 50%, #282D34 100%);
       border-color: #6E5828;
     }
 
-    :root[data-tile-skin="black_gold"] .tile.rinshan-tile:not(.tile-G):not(.gallery-secret-tile):not(.skin-locked-tile),
-    [data-skin-preview="black_gold"] .tile.rinshan-tile:not(.tile-G):not(.gallery-secret-tile):not(.skin-locked-tile) {
+    :root[data-tile-skin="black_gold"] .tile.rinshan-tile:not(.tile-G):not(.gallery-secret-tile):not(.skin-locked-tile) {
       --tile-color: #E8C56E;
       --tile-back-shadow: #7A1F2B;
       background: linear-gradient(135deg, #1A161A 0%, #221B20 50%, #2A2024 100%);
       border-color: #823640;
     }
 
-    :root[data-tile-skin="black_gold"] .tile:not(.tile-G):not(.gallery-secret-tile):not(.skin-locked-tile) .tile-glyph-svg,
-    [data-skin-preview="black_gold"] .tile:not(.tile-G):not(.gallery-secret-tile):not(.skin-locked-tile) .tile-glyph-svg {
+    :root[data-tile-skin="black_gold"] .tile:not(.tile-G):not(.gallery-secret-tile):not(.skin-locked-tile) .tile-glyph-svg {
+      filter: drop-shadow(0 1px 0 rgba(255, 240, 190, 0.2)) drop-shadow(0 -0.8px 0.6px rgba(0, 0, 0, 0.72));
+    }
+
+    /* Gallery SKIN Card Preview Tiles (Higher specificity than :root[data-tile-skin="..."] so previews never bleed) */
+    #galleryModal .tile[data-preview-skin="normal"]:not(.skin-locked-tile) {
+      --tile-color: #735D78;
+      --tile-back-shadow: #C96E1E;
+      background: linear-gradient(178deg, #FAF8F3 0%, #EFECE3 100%);
+      border-color: #CFC9BC;
+    }
+    #galleryModal .tile[data-preview-skin="normal"].tile-A:not(.skin-locked-tile) { --tile-color: #7A5C4D; }
+    #galleryModal .tile[data-preview-skin="normal"].tile-B:not(.skin-locked-tile) { --tile-color: #A84A4A; }
+    #galleryModal .tile[data-preview-skin="normal"].tile-C:not(.skin-locked-tile) { --tile-color: #4A6680; }
+    #galleryModal .tile[data-preview-skin="normal"].tile-D:not(.skin-locked-tile) { --tile-color: #735D78; }
+    #galleryModal .tile[data-preview-skin="normal"].tile-E:not(.skin-locked-tile) { --tile-color: #55755F; }
+    #galleryModal .tile[data-preview-skin="normal"].tile-F:not(.skin-locked-tile) { --tile-color: #9A6B16; }
+
+    #galleryModal .tile[data-preview-skin="monotone"]:not(.skin-locked-tile) {
+      --tile-color: #332936;
+      --tile-back-shadow: #2C3035;
+      background: linear-gradient(178deg, #F8F8F8 0%, #ECECEC 100%);
+      border-color: #D2D5D9;
+    }
+    #galleryModal .tile[data-preview-skin="monotone"].tile-A:not(.skin-locked-tile) { --tile-color: #332924; }
+    #galleryModal .tile[data-preview-skin="monotone"].tile-B:not(.skin-locked-tile) { --tile-color: #472222; }
+    #galleryModal .tile[data-preview-skin="monotone"].tile-C:not(.skin-locked-tile) { --tile-color: #222E3A; }
+    #galleryModal .tile[data-preview-skin="monotone"].tile-D:not(.skin-locked-tile) { --tile-color: #332936; }
+    #galleryModal .tile[data-preview-skin="monotone"].tile-E:not(.skin-locked-tile) { --tile-color: #243329; }
+    #galleryModal .tile[data-preview-skin="monotone"].tile-F:not(.skin-locked-tile) { --tile-color: #453112; }
+
+    #galleryModal .tile[data-preview-skin="normal"]:not(.skin-locked-tile) .tile-glyph-svg,
+    #galleryModal .tile[data-preview-skin="monotone"]:not(.skin-locked-tile) .tile-glyph-svg,
+    #galleryModal .tile[data-preview-skin="gold"]:not(.skin-locked-tile) .tile-glyph-svg {
+      filter: drop-shadow(0 1px 0 rgba(255, 255, 255, 0.45)) drop-shadow(0 -0.7px 0.5px rgba(18, 12, 10, 0.35));
+    }
+
+    #galleryModal .tile[data-preview-skin="gold"]:not(.skin-locked-tile) {
+      --tile-color: #5E4010;
+      --tile-back-shadow: #9A6C1B;
+      background: linear-gradient(135deg, #F3E2AC 0%, #CFA952 48%, #A87F2E 100%);
+      border-color: #E6CE8A;
+    }
+
+    #galleryModal .tile[data-preview-skin="black_gold"]:not(.skin-locked-tile) {
+      --tile-color: #E8C56E;
+      --tile-back-shadow: #101216;
+      background: linear-gradient(135deg, #14171B 0%, #1E2228 50%, #282D34 100%);
+      border-color: #6E5828;
+    }
+
+    #galleryModal .tile[data-preview-skin="black_gold"]:not(.skin-locked-tile) .tile-glyph-svg {
       filter: drop-shadow(0 1px 0 rgba(255, 240, 190, 0.2)) drop-shadow(0 -0.8px 0.6px rgba(0, 0, 0, 0.72));
     }
 
     :root[data-tile-skin="monotone"] .dice-face { background: linear-gradient(168deg, #F8F8F8 0%, #EAEAEA 100%); border-color: #CFCFD4; }
     :root[data-tile-skin="monotone"] .dice-core-face { background: #2C3035; }
-    :root[data-tile-skin="monotone"] .dice-face-svg { color: #181A1C; }
 
     :root[data-tile-skin="gold"] .dice-face { background: linear-gradient(135deg, #F3E2AC 0%, #CFA952 50%, #A87F2E 100%); border-color: #E6CE8A; }
     :root[data-tile-skin="gold"] .dice-core-face { background: #9A6C1B; }
@@ -871,7 +925,7 @@
       aspect-ratio: 42 / 54;
       flex: 0 1 auto;
       border-radius: 4px;
-      box-shadow: 0 2px 0 #C96E1E, 0 3px 6px rgba(0, 0, 0, 0.45);
+      box-shadow: 0 2px 0 var(--tile-back-shadow, #C96E1E), 0 3px 6px rgba(0, 0, 0, 0.45);
     }
 
     .tile.tile-result-hand.meld-gap-left {
@@ -879,15 +933,15 @@
     }
 
     .tile.tile-result-hand.dora-tile {
-      box-shadow: 0 2px 0 #C96E1E, 0 0 9px rgba(208, 48, 54, 0.40), inset 0 0 6px rgba(208, 48, 54, 0.14), 0 3px 6px rgba(0, 0, 0, 0.45);
+      box-shadow: 0 2px 0 var(--tile-back-shadow, #C96E1E), 0 0 9px rgba(208, 48, 54, 0.40), inset 0 0 6px rgba(208, 48, 54, 0.14), 0 3px 6px rgba(0, 0, 0, 0.45);
     }
 
     .tile.tile-result-hand.rinshan-tile {
-      box-shadow: 0 2px 0 #6FA8BA, 0 3px 6px rgba(0, 0, 0, 0.45);
+      box-shadow: 0 2px 0 var(--tile-back-shadow, #6FA8BA), 0 3px 6px rgba(0, 0, 0, 0.45);
     }
 
     .tile.tile-result-hand.dora-tile.rinshan-tile {
-      box-shadow: 0 2px 0 #6FA8BA, 0 0 9px rgba(208, 48, 54, 0.40), inset 0 0 6px rgba(208, 48, 54, 0.14), 0 3px 6px rgba(0, 0, 0, 0.45);
+      box-shadow: 0 2px 0 var(--tile-back-shadow, #6FA8BA), 0 0 9px rgba(208, 48, 54, 0.40), inset 0 0 6px rgba(208, 48, 54, 0.14), 0 3px 6px rgba(0, 0, 0, 0.45);
     }
 
     .tile.tile-result-hand.tile-G {
@@ -1266,6 +1320,27 @@
     .cutin-overlay.yakuman .cutin-romaji {
       color: #fde047;
       text-shadow: 0 0 12px #ffffff, 0 0 28px #ff1e1e, 0 8px 18px rgba(0, 0, 0, 0.95);
+    }
+
+    .cutin-overlay.cutin-yakuman-gold {
+      background: radial-gradient(circle at center, rgba(168, 120, 16, 0.28) 0%, rgba(0, 0, 0, 0.74) 70%);
+    }
+
+    .cutin-overlay.cutin-yakuman-gold .cutin-band {
+      border-top-color: #f5c542;
+      border-bottom-color: #f5c542;
+      box-shadow:
+        0 0 44px rgba(245, 197, 66, 0.78),
+        inset 0 0 38px rgba(250, 204, 21, 0.34);
+    }
+
+    .cutin-overlay.cutin-yakuman-gold .cutin-romaji {
+      color: #fde047;
+      text-shadow:
+        0 0 10px #ffffff,
+        0 0 24px #f5c542,
+        0 0 46px #d97706,
+        0 8px 18px rgba(0, 0, 0, 0.95);
     }
 
     /* OSECHINKO Pre-Cutin Intro Overlay */
@@ -2170,19 +2245,23 @@
       margin-left: auto;
     }
 
+    .gallery-yaku-status {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      margin: 0 0 6px;
+      line-height: 1.1;
+    }
+
     .gallery-yaku-progress {
-      display: none;
+      display: inline-block;
       font-family: var(--font-sans);
-      font-size: 0.86rem;
+      font-size: 0.84rem;
       font-weight: 800;
       letter-spacing: 0.06em;
       color: var(--gold-bright);
       font-variant-numeric: tabular-nums;
       white-space: nowrap;
-    }
-
-    .gallery-card[data-active-tab="yaku"] .gallery-yaku-progress {
-      display: inline-block;
     }
 
     .gallery-body {
@@ -2531,15 +2610,19 @@
       .gallery-tabs { gap: 4px; }
       .gallery-tab-btn { padding: 5px 8px; font-size: 0.70rem; letter-spacing: 0.05em; }
       .gallery-header-right { gap: 6px; }
+      .gallery-yaku-status { margin-bottom: 5px; }
       .gallery-yaku-progress { font-size: 0.74rem; }
       #btnGalleryClose { padding: 5px 9px !important; font-size: 0.72rem !important; }
     }
 
-    @media (max-width: 640px) and (orientation: portrait) {
-      .title-screen { padding: 36px 24px 64px; }
-      .title-logo { margin-bottom: 18px; }
-      .title-menu { gap: 14px; }
+    @media (max-width: 767px) and (orientation: portrait) {
+      .title-screen { padding: clamp(110px, 22vh, 170px) 24px 24px; }
+      .title-logo { font-size: clamp(2.1rem, 9.2vw, 2.9rem); margin-bottom: 14px; }
+      .title-menu { gap: 18px; }
       .title-menu-btn { padding: 6px 24px; }
+      .gallery-yaku-grid { gap: 5px 6px; }
+      .gallery-yaku-row { padding: 6px 8px; font-size: 11px; gap: 4px; }
+      .gallery-yaku-han { font-size: 10.5px; }
     }
 
     @media (max-height: 500px) {
@@ -2589,10 +2672,10 @@
         overflow: hidden;
       }
 
-      .title-screen { padding: 16px 24px; }
-      .title-logo { margin-bottom: 10px; }
-      .title-best-score { margin-bottom: 12px; font-size: 0.84rem; }
-      .title-menu { gap: 14px; }
+      .title-screen { padding: 36px 24px 12px; }
+      .title-logo { font-size: clamp(1.8rem, 4.4vw, 2.4rem); margin-bottom: 6px; }
+      .title-best-score { margin-bottom: 10px; font-size: 0.84rem; }
+      .title-menu { gap: 10px; }
 
       #galleryModal .modal-card.gallery-card {
         width: min(792px, 94vw);
@@ -2614,7 +2697,8 @@
       #galleryModal .gallery-title { font-size: 0.96rem; }
       #galleryModal .gallery-tab-btn { padding: 4px 10px; font-size: 0.72rem; }
       #galleryModal #btnGalleryClose { padding: 4px 10px !important; font-size: 0.74rem !important; }
-      #galleryModal .gallery-yaku-progress { font-size: 0.78rem; }
+      #galleryModal .gallery-yaku-status { margin-bottom: 4px; }
+      #galleryModal .gallery-yaku-progress { font-size: 0.72rem; }
       #galleryModal .gallery-body { padding-top: 8px; }
 
       #galleryModal .gallery-tiles-grid {
@@ -3079,13 +3163,17 @@
           <button class="gallery-tab-btn" id="tabGallerySkin" data-gallery-tab="skin" type="button">SKIN</button>
         </div>
         <div class="gallery-header-right">
-          <span class="gallery-yaku-progress" id="galleryYakuProgress">0 / 31</span>
           <button class="btn-hud" id="btnGalleryClose" type="button" style="padding:6px 12px;font-size:0.82rem;">CLOSE</button>
         </div>
       </div>
       <div class="gallery-body" id="galleryBody">
         <div class="gallery-panel active" id="galleryPanelTiles"></div>
-        <div class="gallery-panel" id="galleryPanelYaku"></div>
+        <div class="gallery-panel" id="galleryPanelYaku">
+          <div class="gallery-yaku-status">
+            <span class="gallery-yaku-progress" id="galleryYakuProgress">0 / 31</span>
+          </div>
+          <div class="gallery-yaku-grid" id="galleryYakuGrid"></div>
+        </div>
         <div class="gallery-panel" id="galleryPanelSkin"></div>
       </div>
     </div>

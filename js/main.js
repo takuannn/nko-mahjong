@@ -234,6 +234,7 @@
     galleryYakuProgress: document.getElementById("galleryYakuProgress"),
     galleryPanelTiles: document.getElementById("galleryPanelTiles"),
     galleryPanelYaku: document.getElementById("galleryPanelYaku"),
+    galleryYakuGrid: document.getElementById("galleryYakuGrid"),
     galleryPanelSkin: document.getElementById("galleryPanelSkin"),
     diceOverlay: document.getElementById("diceOverlay"),
     diceBannerTitle: document.getElementById("diceBannerTitle"),
@@ -603,7 +604,7 @@
     });
   }
 
-  function playCutIn(romajiText, variant = "kan", runId = state.runId) {
+  function playCutIn(romajiText, variant = "kan", runId = state.runId, options = {}) {
     return new Promise((resolve) => {
       if (state.runId !== runId) {
         resolve();
@@ -611,13 +612,14 @@
       }
       dom.cutinRomaji.textContent = romajiText;
 
-      dom.cutinOverlay.classList.remove("active", "secret", "yakuman", "tsumo-fast");
+      dom.cutinOverlay.classList.remove("active", "secret", "yakuman", "cutin-yakuman-gold", "tsumo-fast");
       void dom.cutinOverlay.offsetWidth;
 
       const isTsumoFast = variant === "tsumo";
       if (isTsumoFast) dom.cutinOverlay.classList.add("tsumo-fast");
       if (variant === "secret") dom.cutinOverlay.classList.add("secret");
       if (variant === "yakuman") dom.cutinOverlay.classList.add("yakuman");
+      if (options && options.isYakumanGold) dom.cutinOverlay.classList.add("cutin-yakuman-gold");
       dom.cutinOverlay.classList.add("active");
 
       if (renderer) renderer.triggerShake(variant === "kan" ? 0.72 : 1.0, 0.36);
@@ -628,7 +630,7 @@
 
       const durationMs = isTsumoFast ? 940 : 1320;
       window.setTimeout(() => {
-        dom.cutinOverlay.classList.remove("active", "secret", "yakuman", "tsumo-fast");
+        dom.cutinOverlay.classList.remove("active", "secret", "yakuman", "cutin-yakuman-gold", "tsumo-fast");
         resolve();
       }, durationMs);
     });
@@ -788,7 +790,7 @@
     dom.roundClearModal.classList.remove("open");
     dom.gameOverModal.classList.remove("open");
     dom.diceOverlay.classList.remove("active", "landed", "mode-dora", "mode-rinshan");
-    dom.cutinOverlay.classList.remove("active", "secret", "yakuman", "tsumo-fast");
+    dom.cutinOverlay.classList.remove("active", "secret", "yakuman", "cutin-yakuman-gold", "tsumo-fast");
     if (dom.osechinkoIntroOverlay) {
       dom.osechinkoIntroOverlay.classList.remove("active", "phase-split", "phase-drop", "phase-lock");
     }
@@ -821,7 +823,7 @@
     dom.choiceBanner.classList.remove("open");
     dom.actionPopup.classList.remove("open");
     dom.diceOverlay.classList.remove("active", "landed", "mode-dora", "mode-rinshan");
-    dom.cutinOverlay.classList.remove("active", "secret", "yakuman", "tsumo-fast");
+    dom.cutinOverlay.classList.remove("active", "secret", "yakuman", "cutin-yakuman-gold", "tsumo-fast");
     if (dom.osechinkoIntroOverlay) {
       dom.osechinkoIntroOverlay.classList.remove("active", "phase-split", "phase-drop", "phase-lock");
     }
@@ -1094,7 +1096,9 @@
       if (state.runId !== runId) return;
     }
     if (win.isSan) {
-      await playCutIn(win.sanCutinText, "san", runId);
+      await playCutIn(win.sanCutinText, "san", runId, {
+        isYakumanGold: Boolean(win.isKazoeYakuman)
+      });
       if (state.runId !== runId) return;
     }
     if (win.isKazoeYakuman && !win.isSan) {
@@ -1525,7 +1529,7 @@
   }
 
   function renderGalleryYaku() {
-    if (!dom.galleryPanelYaku) return;
+    if (!dom.galleryPanelYaku || !dom.galleryYakuGrid) return;
     const achievedSet = new Set(progress.achievedYaku);
     const achievedCount = YAKU_CATALOG.reduce((acc, item) => acc + (achievedSet.has(item.id) ? 1 : 0), 0);
 
@@ -1533,9 +1537,7 @@
       dom.galleryYakuProgress.textContent = `${achievedCount} / ${YAKU_CATALOG.length}`;
     }
 
-    const grid = document.createElement("div");
-    grid.className = "gallery-yaku-grid";
-
+    const frag = document.createDocumentFragment();
     for (const item of YAKU_CATALOG) {
       const unlocked = achievedSet.has(item.id);
       const row = document.createElement("div");
@@ -1552,11 +1554,11 @@
       hanEl.textContent = item.hanText;
 
       row.append(nameEl, hanEl);
-      grid.appendChild(row);
+      frag.appendChild(row);
     }
 
-    dom.galleryPanelYaku.innerHTML = "";
-    dom.galleryPanelYaku.appendChild(grid);
+    dom.galleryYakuGrid.innerHTML = "";
+    dom.galleryYakuGrid.appendChild(frag);
   }
 
   function selectGallerySkin(skinId) {
@@ -1592,7 +1594,9 @@
       preview.className = "gallery-skin-preview";
       if (unlocked) {
         preview.dataset.skinPreview = skinId;
-        preview.appendChild(createTileElement("D", "tile-skin-sample", "", false, false));
+        const sampleTile = createTileElement("D", "tile-skin-sample", "", false, false);
+        sampleTile.dataset.previewSkin = skinId;
+        preview.appendChild(sampleTile);
       } else {
         const lockedTile = document.createElement("div");
         lockedTile.className = "tile tile-skin-sample skin-locked-tile";
@@ -1707,25 +1711,22 @@
 
   function bindEvents() {
     const ensureAudioOnGesture = () => {
-      if (!SoundFX.isAudioActive()) {
-        SoundFX.unlock();
-      }
+      SoundFX.onUserGesture();
     };
-    window.addEventListener("pointerdown", ensureAudioOnGesture, { passive: true });
     window.addEventListener("keydown", ensureAudioOnGesture, { passive: true });
 
     // Seamless title buttons
     dom.btnStartManual.addEventListener("click", () => {
-      SoundFX.unlock();
+      SoundFX.onUserGesture();
       startNewGame();
     });
     dom.btnTitleSetting.addEventListener("click", () => {
-      SoundFX.unlock();
+      SoundFX.onUserGesture();
       openMenu(true);
     });
     if (dom.btnTitleGallery) {
       dom.btnTitleGallery.addEventListener("click", () => {
-        SoundFX.unlock();
+        SoundFX.onUserGesture();
         openGallery();
       });
     }
