@@ -27,8 +27,7 @@
     { id: "UNKO",   tiles: ["A", "D", "E"], romaji: "UNKO",   han: 1, size: 3 },
     { id: "MANKO",  tiles: ["B", "D", "E"], romaji: "MANKO",  han: 0, size: 3 },
     { id: "CHINKO", tiles: ["C", "D", "E"], romaji: "CHINKO", han: 0, size: 3 },
-    { id: "UNCHI",  tiles: ["A", "D", "C"], romaji: "UNCHI",  han: 1, size: 3 },
-    { id: "OSECHI", tiles: ["F", "G", "C"], romaji: "OSECHI", han: 3, size: 3 }
+    { id: "UNCHI",  tiles: ["A", "D", "C"], romaji: "UNCHI",  han: 1, size: 3 }
   ];
 
   const KAN_MELDS = [
@@ -59,8 +58,7 @@
     MANMAN: "MANMAN",
     OMANMAN: "MANMAN",
     CHINCHIN: "CHINCHIN",
-    OCHINCHIN: "CHINCHIN",
-    OSECHI: "OSECHI"
+    OCHINCHIN: "CHINCHIN"
   };
 
   const SAN_ALLOWED_GROUPS = new Set(["UNKO", "MANKO", "CHINKO", "UNCHI"]);
@@ -484,6 +482,9 @@
     }
 
     const counts = countTileTypes(cleanHand);
+    if (counts.G > 0) {
+      return { best: null, hasCompletedShape: false };
+    }
     const currentMelds = [];
     let best = null;
     let hasCompletedShape = false;

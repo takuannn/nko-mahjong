@@ -2279,34 +2279,40 @@
       display: block;
     }
 
-    /* TILES Tab: 4 rows x 14 columns */
+    /* TILES Tab: 4 rows x 14 columns (13 regular + spacer + 1 secret) */
     .gallery-tiles-grid {
       display: grid;
-      grid-template-columns: repeat(14, minmax(0, 1fr));
+      grid-template-columns: repeat(13, minmax(0, 50px)) 2px minmax(0, 50px);
       grid-template-rows: auto repeat(4, auto);
-      gap: 6px 4px;
+      gap: 2px 1px;
       align-items: center;
       justify-items: center;
+      justify-content: center;
+      padding-right: 4px;
     }
 
     .gallery-secret-header {
-      grid-column: 14;
+      grid-column: 13 / 16;
       grid-row: 1;
+      justify-self: end;
+      text-align: right;
       font-family: var(--font-serif);
-      font-size: clamp(0.46rem, 1.25vw, 0.70rem);
+      font-size: clamp(7px, 1.9vw, 10px);
       font-weight: 900;
-      letter-spacing: 0.06em;
+      letter-spacing: 0.02em;
       color: #E8C56E;
       text-shadow: 0 0 8px rgba(232, 197, 110, 0.45);
       white-space: nowrap;
-      line-height: 1;
+      line-height: 1.1;
+      margin-bottom: 2px;
     }
 
     .gallery-tiles-grid .tile {
-      width: min(100%, 44px);
+      width: 100%;
       height: auto;
       aspect-ratio: 3 / 4;
-      border-radius: 5px;
+      border-radius: 4px;
+      box-shadow: 0 2px 0 var(--tile-back-shadow, #C96E1E), 0 3px 5px rgba(0, 0, 0, 0.36);
     }
 
     .gallery-tiles-grid .tile .tile-char {
@@ -2324,7 +2330,7 @@
       --tile-back-shadow: #101216;
       background: linear-gradient(135deg, #14171B 0%, #1E2228 50%, #282D34 100%);
       border: 1px solid #8A6D29;
-      box-shadow: 0 3px 0 #101216, 0 4px 10px rgba(0, 0, 0, 0.55);
+      box-shadow: 0 2px 0 #101216, 0 3px 6px rgba(0, 0, 0, 0.48);
       color: #E8C56E;
     }
 
@@ -2337,11 +2343,11 @@
       line-height: 1;
     }
 
-    /* YAKU Tab: 31 items (Column-first top-to-bottom order) */
+    /* YAKU Tab: 30 items (Column-first top-to-bottom order, 15x2 Portrait) */
     .gallery-yaku-grid {
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));
-      grid-template-rows: repeat(16, auto);
+      grid-template-rows: repeat(15, auto);
       grid-auto-flow: column;
       gap: 6px 10px;
     }
@@ -2522,7 +2528,7 @@
 
       #galleryModal .gallery-yaku-grid {
         grid-template-columns: repeat(3, minmax(0, 1fr));
-        grid-template-rows: repeat(11, auto);
+        grid-template-rows: repeat(10, auto);
         grid-auto-flow: column;
         gap: 6px 10px;
       }
@@ -2616,9 +2622,10 @@
     }
 
     @media (max-width: 767px) and (orientation: portrait) {
-      .title-screen { padding: clamp(110px, 22vh, 170px) 24px 24px; }
-      .title-logo { font-size: clamp(2.1rem, 9.2vw, 2.9rem); margin-bottom: 14px; }
-      .title-menu { gap: 18px; }
+      .title-screen { padding: clamp(32px, 6vh, 64px) 24px 24px; }
+      .title-logo { font-size: clamp(2.1rem, 9.2vw, 2.9rem); margin-bottom: 10px; }
+      .title-best-score { margin-bottom: 18px; }
+      .title-menu { gap: 14px; }
       .title-menu-btn { padding: 6px 24px; }
       .gallery-yaku-grid { gap: 5px 6px; }
       .gallery-yaku-row { padding: 6px 8px; font-size: 11px; gap: 4px; }
@@ -2701,21 +2708,31 @@
       #galleryModal .gallery-yaku-progress { font-size: 0.72rem; }
       #galleryModal .gallery-body { padding-top: 8px; }
 
+      #galleryModal #galleryPanelTiles,
+      #galleryModal .gallery-card[data-active-tab="tiles"] .gallery-body {
+        overflow: hidden;
+      }
+
       #galleryModal .gallery-tiles-grid {
-        gap: 3px 3px;
+        grid-template-columns: repeat(13, auto) 2px auto;
+        gap: 2px 1px;
+        padding-right: 4px;
       }
 
       #galleryModal .gallery-tiles-grid .tile {
-        width: clamp(26px, 4.2vw, 34px);
+        width: auto;
+        height: min(44px, calc((92dvh - 104px) / 4));
+        aspect-ratio: 3 / 4;
       }
 
       #galleryModal .gallery-secret-header {
-        font-size: 0.56rem;
+        font-size: clamp(7px, 1.3vw, 9.5px);
+        letter-spacing: 0.02em;
       }
 
       #galleryModal .gallery-yaku-grid {
         grid-template-columns: repeat(3, minmax(0, 1fr));
-        grid-template-rows: repeat(11, auto);
+        grid-template-rows: repeat(10, auto);
         grid-auto-flow: column;
         gap: 4px 6px;
       }
@@ -3170,7 +3187,7 @@
         <div class="gallery-panel active" id="galleryPanelTiles"></div>
         <div class="gallery-panel" id="galleryPanelYaku">
           <div class="gallery-yaku-status">
-            <span class="gallery-yaku-progress" id="galleryYakuProgress">0 / 31</span>
+            <span class="gallery-yaku-progress" id="galleryYakuProgress">0 / 30</span>
           </div>
           <div class="gallery-yaku-grid" id="galleryYakuGrid"></div>
         </div>

@@ -71,7 +71,6 @@
     { id: "UN-ITSU",        name: "UN-ITSU",        hanText: `${HAN_MARK}2`, isGold: false },
     { id: "MAN-ITSU",       name: "MAN-ITSU",       hanText: `${HAN_MARK}2`, isGold: false },
     { id: "CHIN-ITSU",      name: "CHIN-ITSU",      hanText: `${HAN_MARK}2`, isGold: false },
-    { id: "OSECHI",         name: "OSECHI",         hanText: `${HAN_MARK}3`, isGold: true },
     { id: "RYAN-UNKO",      name: "RYAN-UNKO",      hanText: `${HAN_MARK}3`, isGold: false },
     { id: "RYAN-UNCHI",     name: "RYAN-UNCHI",     hanText: `${HAN_MARK}3`, isGold: false },
     { id: "RYAN-OMANKO",    name: "RYAN-OMANKO",    hanText: `${HAN_MARK}3`, isGold: false },
@@ -342,6 +341,8 @@
       skinSet.add("monotone");
       changed = true;
     }
+
+    progress.achievedYaku = progress.achievedYaku.filter((id) => VALID_YAKU_IDS.has(id));
 
     if (win) {
       const yakuSet = new Set(progress.achievedYaku);
@@ -1439,6 +1440,7 @@
     recordProgress({ score: state.totalScore, round: state.clearedRounds, win: null });
     renderHUD();
     SoundFX.onGameOver();
+    SoundFX.gameover();
     dom.overTotalScore.textContent = state.totalScore.toLocaleString();
     dom.overClearedRounds.textContent = String(state.clearedRounds);
     dom.gameOverModal.classList.add("open");
@@ -1516,7 +1518,7 @@
 
     const secretEl = document.createElement("div");
     secretEl.className = "tile gallery-secret-tile";
-    secretEl.style.gridColumn = "14";
+    secretEl.style.gridColumn = "15";
     secretEl.style.gridRow = "2";
     const secretQ = document.createElement("span");
     secretQ.className = "gallery-secret-q";

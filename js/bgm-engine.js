@@ -1222,7 +1222,18 @@
     }
 
     gameover() {
-      // Silenced: handled softly by onGameOver() BGM muffle & fade
+      const seGain = this.getEffectiveSeGain();
+      if (seGain <= 0.001) return;
+      // 0.00s: Quiet dry tile turn-down click + sub drop (135Hz -> 48Hz, 0.14s)
+      this._playNoiseBurst(1350, 2.2, 0.018, 0.24, 0, 720);
+      this._tone(135, 0.14, "sine", 0.34, 0, 48);
+      // 0.04s: Warm descending A3 (220Hz, triangle, LP 920Hz, 0.42s)
+      this._tone(220.0, 0.42, "triangle", 0.24, 0.04, 218.8, 920);
+      // 0.24s: Descending F3 (174.61Hz, triangle, LP 820Hz, 0.46s)
+      this._tone(174.61, 0.46, "triangle", 0.26, 0.24, 173.8, 820);
+      // 0.46s: Deep D minor landing chord ([73.42, 146.83, 174.61, 220.0], 1.45s, LP 1150 -> 480Hz) + low bronze bell (146.83Hz, 1.55s)
+      this._clearChord([73.42, 146.83, 174.61, 220.0], 1.45, 0.32, 0.46, 1150, 480);
+      this._bellHit(146.83, 1.55, 0.18, 0.46);
     }
 
     /**
