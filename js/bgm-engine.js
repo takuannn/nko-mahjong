@@ -858,7 +858,7 @@
       }
     }
 
-    _jazzChord(freqs, dur, gainVal, delay = 0) {
+    _clearChord(freqs, dur, gainVal, delay = 0, lpStart = 3400, lpEnd = 1200) {
       const chGain = this.getEffectiveSeGain();
       if (chGain <= 0.001 || !Array.isArray(freqs) || freqs.length === 0) return;
       try {
@@ -868,14 +868,14 @@
         const t = audio.currentTime + delay;
         const lp = audio.createBiquadFilter();
         lp.type = "lowpass";
-        lp.frequency.setValueAtTime(1950, t);
-        lp.frequency.exponentialRampToValueAtTime(520, t + Math.max(0.04, dur));
-        lp.Q.value = 0.9;
+        lp.frequency.setValueAtTime(lpStart, t);
+        lp.frequency.exponentialRampToValueAtTime(Math.max(240, lpEnd), t + Math.max(0.05, dur));
+        lp.Q.value = 0.8;
 
         const bus = audio.createGain();
         const peak = this._seGain(gainVal, chGain);
         bus.gain.setValueAtTime(0.0001, t);
-        bus.gain.linearRampToValueAtTime(peak, t + 0.012);
+        bus.gain.linearRampToValueAtTime(peak, t + 0.01);
         bus.gain.exponentialRampToValueAtTime(0.0001, t + dur);
 
         lp.connect(bus);
@@ -887,7 +887,7 @@
           const tg = audio.createGain();
           tri.type = "triangle";
           tri.frequency.setValueAtTime(f, t);
-          tg.gain.value = 0.85 * perVoice;
+          tg.gain.value = 0.78 * perVoice;
           tri.connect(tg);
           tg.connect(lp);
           tri.start(t);
@@ -897,14 +897,47 @@
           const og = audio.createGain();
           oct.type = "sine";
           oct.frequency.setValueAtTime(f * 2, t);
-          og.gain.value = 0.26 * perVoice;
+          og.gain.value = 0.30 * perVoice;
           oct.connect(og);
           og.connect(lp);
           oct.start(t);
           oct.stop(t + dur + 0.02);
         }
       } catch (_) {
-        // Ignore chord error
+        // Ignore clear chord error
+      }
+    }
+
+    _sparkleBell(baseHz, dur, gainVal, delay = 0) {
+      const chGain = this.getEffectiveSeGain();
+      if (chGain <= 0.001) return;
+      try {
+        const audio = this._ensureCtx();
+        const dest = this._getMasterOut(audio);
+        if (!audio || !dest) return;
+        const t = audio.currentTime + delay;
+        const partials = [
+          [1.0, 0.50],
+          [2.0, 0.27],
+          [2.76, 0.15],
+          [4.07, 0.08]
+        ];
+        const peak = this._seGain(gainVal, chGain);
+        for (const [ratio, weight] of partials) {
+          const osc = audio.createOscillator();
+          const g = audio.createGain();
+          osc.type = "sine";
+          osc.frequency.setValueAtTime(baseHz * ratio, t);
+          g.gain.setValueAtTime(0.0001, t);
+          g.gain.linearRampToValueAtTime(Math.max(0.0002, peak * weight), t + 0.003);
+          g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+          osc.connect(g);
+          g.connect(dest);
+          osc.start(t);
+          osc.stop(t + dur + 0.02);
+        }
+      } catch (_) {
+        // Ignore bell error
       }
     }
 
@@ -1117,10 +1150,12 @@
       }
     }
 
-    playCutinSe(variant = "kan") {
+    playCutinSe(variant = "kan", cutinKey = "") {
       if (variant === "tsumo") return;
       const seGain = this.getEffectiveSeGain();
       if (seGain <= 0.001) return;
+
+      const key = String(cutinKey || "").toUpperCase();
 
       if (variant === "secret") {
         this._duckBgm(1750);
@@ -1135,18 +1170,8 @@
         return;
       }
 
-      if (variant === "yakuman") {
-        this._duckBgm(1500);
-        this._playNoiseBurst(450, 1.1, 0.28, 0.56, 0, 3800);
-        this._tone(95, 0.55, "sine", 0.60, 0, 28);
-        this._brassChord([73.42, 146.83, 220, 293.66, 349.23, 440], 1.05, 0.28, 0.02, 4200, 1000);
-        this._bellHit(293.66, 0.90, 0.17, 0.02);
-        this._bellHit(587.33, 0.85, 0.15, 0.11);
-        this._bellHit(880.0, 0.95, 0.16, 0.20);
-        return;
-      }
-
-      if (variant === "san") {
+      if (variant === "san" || variant === "yakuman") {
+        // Unified epic SE for both SAN-* and KAZOE YAKUMAN
         this._duckBgm(1250);
         this._playNoiseBurst(600, 1.2, 0.22, 0.52, 0, 4200);
         this._tone(120, 0.42, "sine", 0.54, 0, 32);
@@ -1157,24 +1182,69 @@
         return;
       }
 
-      if (variant === "kakan") {
+      // Clear sparkling double-bell chimes paired for CHIN vs MAN families
+      if (key === "OCHINCHIN") {
         this._duckBgm(1050);
-        // Stage 1 strike + Jazz Noir Dm9 chord
-        this._playNoiseBurst(900, 1.3, 0.14, 0.36, 0, 3600);
-        this._tone(146.83, 0.22, "sine", 0.40, 0, 110.0);
-        this._jazzChord([146.83, 220.0, 261.63, 329.63], 0.24, 0.30, 0.0);
-        // Stage 2 deep drop + rich 7-note Jazz Noir resolution + high bell
-        this._tone(73.42, 0.75, "sine", 0.50, 0.14, 72.8);
-        this._jazzChord([146.83, 220.0, 261.63, 329.63, 349.23, 392.0, 440.0], 0.88, 0.42, 0.14);
-        this._bellHit(587.33, 0.65, 0.14, 0.16);
+        this._playNoiseBurst(1100, 1.4, 0.13, 0.32, 0, 4200);
+        this._tone(146.83, 0.30, "sine", 0.38, 0, 73.42);
+        this._tone(73.42, 0.65, "sine", 0.44, 0.12, 72.8);
+        this._clearChord([146.83, 293.66, 440.0, 587.33, 880.0, 1174.66], 0.88, 0.40, 0.01, 4200, 1400);
+        this._sparkleBell(1174.66, 0.55, 0.26, 0.01);
+        this._sparkleBell(1760.0, 0.45, 0.12, 0.02);
+        this._sparkleBell(1174.66, 0.78, 0.28, 0.145);
+        this._sparkleBell(2349.32, 0.55, 0.12, 0.155);
         return;
       }
 
-      // Default "kan" (4-tile Kan): Plan B Jazz Noir Dm11
+      if (key === "CHINCHIN") {
+        this._duckBgm(700);
+        this._playNoiseBurst(1400, 1.5, 0.09, 0.26, 0, 3800);
+        this._tone(146.83, 0.30, "sine", 0.36, 0, 73.42);
+        this._clearChord([293.66, 440.0, 587.33, 880.0], 0.56, 0.34, 0.01, 3800, 1300);
+        this._sparkleBell(1174.66, 0.42, 0.22, 0.01);
+        this._sparkleBell(1174.66, 0.54, 0.24, 0.135);
+        return;
+      }
+
+      if (key === "OMANMAN") {
+        this._duckBgm(1050);
+        this._playNoiseBurst(950, 1.4, 0.13, 0.32, 0, 3600);
+        this._tone(110.0, 0.30, "sine", 0.38, 0, 55.0);
+        this._tone(55.0, 0.65, "sine", 0.44, 0.12, 54.5);
+        this._clearChord([110.0, 220.0, 329.63, 440.0, 659.25, 880.0], 0.88, 0.40, 0.01, 3800, 1200);
+        this._sparkleBell(880.0, 0.55, 0.26, 0.01);
+        this._sparkleBell(1318.51, 0.45, 0.12, 0.02);
+        this._sparkleBell(880.0, 0.78, 0.28, 0.145);
+        this._sparkleBell(1760.0, 0.55, 0.12, 0.155);
+        return;
+      }
+
+      if (key === "MANMAN") {
+        this._duckBgm(700);
+        this._playNoiseBurst(1100, 1.5, 0.09, 0.26, 0, 3400);
+        this._tone(110.0, 0.30, "sine", 0.36, 0, 55.0);
+        this._clearChord([220.0, 329.63, 440.0, 659.25], 0.56, 0.34, 0.01, 3400, 1200);
+        this._sparkleBell(880.0, 0.42, 0.22, 0.01);
+        this._sparkleBell(880.0, 0.54, 0.24, 0.135);
+        return;
+      }
+
+      if (variant === "kakan") {
+        this._duckBgm(1000);
+        this._playNoiseBurst(1000, 1.4, 0.12, 0.30, 0, 3600);
+        this._tone(146.83, 0.28, "sine", 0.38, 0, 73.42);
+        this._clearChord([146.83, 220.0, 293.66, 440.0, 587.33], 0.76, 0.36, 0.01, 3600, 1200);
+        this._sparkleBell(880.0, 0.48, 0.20, 0.01);
+        this._sparkleBell(1174.66, 0.60, 0.22, 0.14);
+        return;
+      }
+
+      // Other 4-tile Kan (OMANKO / OCHINKO): pure perfect-5th + octave harmony & bell
       this._duckBgm(650);
-      this._playNoiseBurst(1200, 1.5, 0.09, 0.30, 0, 3200);
-      this._tone(146.83, 0.34, "sine", 0.42, 0, 73.42);
-      this._jazzChord([146.83, 220.0, 261.63, 329.63, 349.23], 0.48, 0.36, 0.01);
+      this._playNoiseBurst(1200, 1.5, 0.09, 0.28, 0, 3400);
+      this._tone(146.83, 0.32, "sine", 0.38, 0, 73.42);
+      this._clearChord([146.83, 220.0, 293.66, 440.0, 587.33], 0.52, 0.34, 0.01, 3400, 1200);
+      this._sparkleBell(880.0, 0.40, 0.16, 0.015);
     }
 
     playOsechinkoSlideSe() {

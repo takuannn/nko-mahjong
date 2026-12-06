@@ -53,6 +53,155 @@
     }
   };
 
+  const TILE_SKINS = {
+    normal: {
+      id: "normal",
+      name: "DEFAULT",
+      unlockLabel: "",
+      normal: {
+        faceTop: "#FAF8F3",
+        faceBottom: "#EFECE3",
+        side: "#E8E3D8",
+        back: "#C96E1E",
+        glyphColor: null,
+        roughness: 0.80,
+        metalness: 0.01,
+        faceRoughness: 0.84,
+        faceMetalness: 0.01,
+        darkFace: false,
+        metallic: false
+      },
+      rinshan: {
+        faceTop: "#FAF8F3",
+        faceBottom: "#EFECE3",
+        side: "#E8E3D8",
+        back: "#6FA8BA",
+        glyphColor: null,
+        roughness: 0.80,
+        metalness: 0.01,
+        faceRoughness: 0.84,
+        faceMetalness: 0.01,
+        darkFace: false,
+        metallic: false
+      }
+    },
+    monotone: {
+      id: "monotone",
+      name: "MONOTONE",
+      unlockLabel: "REACH ROUND 20",
+      normal: {
+        faceTop: "#F8F8F8",
+        faceBottom: "#ECECEC",
+        side: "#E2E4E6",
+        back: "#2C3035",
+        glyphColor: "#181A1C",
+        roughness: 0.78,
+        metalness: 0.02,
+        faceRoughness: 0.80,
+        faceMetalness: 0.02,
+        darkFace: false,
+        metallic: false
+      },
+      rinshan: {
+        faceTop: "#EDE4D3",
+        faceBottom: "#E2D5BE",
+        side: "#DDD0B8",
+        back: "#7A6348",
+        glyphColor: "#2B2118",
+        roughness: 0.78,
+        metalness: 0.02,
+        faceRoughness: 0.80,
+        faceMetalness: 0.02,
+        darkFace: false,
+        metallic: false
+      }
+    },
+    gold: {
+      id: "gold",
+      name: "GOLD",
+      unlockLabel: "FIND SECRET YAKUMAN",
+      normal: {
+        faceTop: "#F3E2AC",
+        faceMid: "#CFA952",
+        faceBottom: "#A87F2E",
+        side: "#B58D38",
+        back: "#9A6C1B",
+        glyphColor: "#5E4010",
+        roughness: 0.45,
+        metalness: 0.45,
+        faceRoughness: 0.42,
+        faceMetalness: 0.42,
+        darkFace: false,
+        metallic: true
+      },
+      rinshan: {
+        faceTop: "#EAECEF",
+        faceMid: "#DFE3E8",
+        faceBottom: "#D4D8DF",
+        side: "#CFD4DC",
+        back: "#C8CDD4",
+        glyphColor: "#3A424D",
+        roughness: 0.42,
+        metalness: 0.48,
+        faceRoughness: 0.40,
+        faceMetalness: 0.44,
+        darkFace: false,
+        metallic: true
+      }
+    },
+    black_gold: {
+      id: "black_gold",
+      name: "BLACK GOLD",
+      unlockLabel: "COMPLETE ALL YAKU",
+      normal: {
+        faceTop: "#14171B",
+        faceMid: "#1E2228",
+        faceBottom: "#282D34",
+        side: "#1C2026",
+        back: "#101216",
+        glyphColor: "#E8C56E",
+        roughness: 0.40,
+        metalness: 0.55,
+        faceRoughness: 0.38,
+        faceMetalness: 0.52,
+        darkFace: true,
+        metallic: true
+      },
+      rinshan: {
+        faceTop: "#1A161A",
+        faceMid: "#221B20",
+        faceBottom: "#2A2024",
+        side: "#241B1F",
+        back: "#7A1F2B",
+        glyphColor: "#E8C56E",
+        roughness: 0.40,
+        metalness: 0.55,
+        faceRoughness: 0.38,
+        faceMetalness: 0.52,
+        darkFace: true,
+        metallic: true
+      }
+    }
+  };
+
+  let activeSkinId = "normal";
+
+  function getSkinConfig(skinId = activeSkinId) {
+    return TILE_SKINS[skinId] || TILE_SKINS.normal;
+  }
+
+  function getActiveSkin() {
+    return activeSkinId;
+  }
+
+  function setActiveSkin(skinId) {
+    activeSkinId = TILE_SKINS[skinId] ? skinId : "normal";
+    if (typeof document !== "undefined" && document.documentElement) {
+      document.documentElement.dataset.tileSkin = activeSkinId;
+    }
+    return activeSkinId;
+  }
+
   function injectTileSvgDefs() {
     if (document.getElementById("tileSvgDefs")) return;
     const svgNS = "http://www.w3.org/2000/svg";
@@ -164,7 +313,7 @@
 
     const txt = document.createElement("span");
     txt.className = "isshoku-suffix-text";
-    txt.textContent = "-ALL";
+    txt.textContent = "-ITSU";
     wrap.appendChild(txt);
     return wrap;
   }
@@ -196,23 +345,27 @@
     svg.setAttribute("viewBox", "0 0 28 20");
     svg.setAttribute("aria-hidden", "true");
 
+    const skinNormal = getSkinConfig(activeSkinId).normal;
+
     const body = document.createElementNS(svgNS, "rect");
+    body.setAttribute("class", "side-tile-body");
     body.setAttribute("x", "2");
     body.setAttribute("y", "7");
     body.setAttribute("width", "24");
     body.setAttribute("height", "11");
     body.setAttribute("rx", "2.5");
-    body.setAttribute("fill", "#FAF8F3");
-    body.setAttribute("stroke", "#CFC8B8");
+    body.setAttribute("fill", skinNormal.faceTop);
+    body.setAttribute("stroke", skinNormal.darkFace ? "#474D57" : "#CFC8B8");
     body.setAttribute("stroke-width", "1");
 
     const back = document.createElementNS(svgNS, "rect");
+    back.setAttribute("class", "side-tile-back");
     back.setAttribute("x", "2");
     back.setAttribute("y", "2");
     back.setAttribute("width", "24");
     back.setAttribute("height", "7");
     back.setAttribute("rx", "2.5");
-    back.setAttribute("fill", "#C96E1E");
+    back.setAttribute("fill", skinNormal.back);
 
     const shine = document.createElementNS(svgNS, "line");
     shine.setAttribute("x1", "5");
@@ -243,9 +396,9 @@
 
   /**
    * Carved high-DPI front face texture canvas for 3D tiles.
-   * Includes subtle rounded edge bevel and multi-pass recessed engraving shadow.
+   * Supports all unlocked skins (Normal + Rinshan variants) and Dora crimson aura.
    */
-  function createTileFaceCanvas(type, isDora = false) {
+  function createTileFaceCanvas(type, isDora = false, isRinshanTile = false, skinId = activeSkinId) {
     const w = 256;
     const h = 340;
     const canvas = document.createElement("canvas");
@@ -253,44 +406,50 @@
     canvas.height = h;
     const ctx = canvas.getContext("2d");
 
-    const isGold = type === "G";
-    if (isGold) {
+    const isSecretG = type === "G";
+    const skin = getSkinConfig(skinId);
+    const pal = isSecretG
+      ? TILE_BODY_PALETTE.gold
+      : (isRinshanTile ? skin.rinshan : skin.normal);
+
+    if (pal.faceMid) {
       const grad = ctx.createLinearGradient(0, 0, w, h);
-      grad.addColorStop(0, TILE_BODY_PALETTE.gold.faceTop);
-      grad.addColorStop(0.5, TILE_BODY_PALETTE.gold.faceMid);
-      grad.addColorStop(1, TILE_BODY_PALETTE.gold.faceBottom);
+      grad.addColorStop(0, pal.faceTop);
+      grad.addColorStop(0.5, pal.faceMid);
+      grad.addColorStop(1, pal.faceBottom);
       ctx.fillStyle = grad;
       ctx.fillRect(0, 0, w, h);
-    } else if (isDora) {
+    } else if (isDora && !isSecretG && skin.id === "normal") {
       const grad = ctx.createLinearGradient(0, 0, 0, h);
       grad.addColorStop(0, "#FBF2F1");
       grad.addColorStop(0.5, "#F6E5E3");
       grad.addColorStop(1, "#EED7D4");
       ctx.fillStyle = grad;
       ctx.fillRect(0, 0, w, h);
-
-      const aura = ctx.createRadialGradient(w * 0.5, h * 0.5, w * 0.16, w * 0.5, h * 0.5, h * 0.68);
-      aura.addColorStop(0, "rgba(210, 48, 54, 0.02)");
-      aura.addColorStop(1, "rgba(205, 42, 48, 0.14)");
-      ctx.fillStyle = aura;
-      ctx.fillRect(0, 0, w, h);
     } else {
       const grad = ctx.createLinearGradient(0, 0, 0, h);
-      grad.addColorStop(0, TILE_BODY_PALETTE.normal.faceTop);
-      grad.addColorStop(1, TILE_BODY_PALETTE.normal.faceBottom);
+      grad.addColorStop(0, pal.faceTop);
+      grad.addColorStop(1, pal.faceBottom);
       ctx.fillStyle = grad;
       ctx.fillRect(0, 0, w, h);
     }
 
-    // Subtle rounded inset perimeter shading (and pale crimson aura frame for Dora)
-    if (isDora && !isGold) {
+    if (isDora && !isSecretG) {
+      const aura = ctx.createRadialGradient(w * 0.5, h * 0.5, w * 0.16, w * 0.5, h * 0.5, h * 0.68);
+      aura.addColorStop(0, "rgba(210, 48, 54, 0.03)");
+      aura.addColorStop(1, pal.darkFace ? "rgba(224, 58, 64, 0.24)" : "rgba(205, 42, 48, 0.16)");
+      ctx.fillStyle = aura;
+      ctx.fillRect(0, 0, w, h);
+
       drawRoundedRectPath(ctx, 10, 10, w - 20, h - 20, 18);
-      ctx.strokeStyle = "rgba(204, 52, 56, 0.44)";
+      ctx.strokeStyle = "rgba(214, 52, 58, 0.55)";
       ctx.lineWidth = 4;
       ctx.stroke();
     } else {
       drawRoundedRectPath(ctx, 12, 12, w - 24, h - 24, 18);
-      ctx.strokeStyle = isGold ? "rgba(107, 75, 16, 0.24)" : "rgba(70, 56, 46, 0.10)";
+      ctx.strokeStyle = pal.darkFace
+        ? "rgba(232, 197, 110, 0.22)"
+        : ((isSecretG || pal.metallic) ? "rgba(107, 75, 16, 0.24)" : "rgba(70, 56, 46, 0.10)");
       ctx.lineWidth = 3;
       ctx.stroke();
     }
@@ -304,22 +463,24 @@
     ctx.translate(ox, oy);
     ctx.scale(gs / 120, gs / 120);
 
-    // 1) Lower lip catch-light (engraved bottom highlight)
+    // 1) Lower lip catch-light
     ctx.save();
     ctx.translate(0, 1.35);
-    ctx.fillStyle = isGold ? "rgba(255, 248, 210, 0.42)" : "rgba(255, 255, 255, 0.48)";
+    ctx.fillStyle = pal.darkFace
+      ? "rgba(255, 240, 190, 0.20)"
+      : ((isSecretG || pal.metallic) ? "rgba(255, 248, 210, 0.42)" : "rgba(255, 255, 255, 0.48)");
     ctx.fill(path2d, "evenodd");
     ctx.restore();
 
-    // 2) Deep upper wall shadow (simulates concave carving depth)
+    // 2) Deep upper wall shadow
     ctx.save();
     ctx.translate(0, -1.25);
-    ctx.fillStyle = "rgba(18, 12, 10, 0.34)";
+    ctx.fillStyle = pal.darkFace ? "rgba(0, 0, 0, 0.70)" : "rgba(18, 12, 10, 0.34)";
     ctx.fill(path2d, "evenodd");
     ctx.restore();
 
-    // 3) Carved ink fill with reinforced dark contour so light angles/minification never wash out strokes
-    if (isGold) {
+    // 3) Carved ink fill
+    if (isSecretG) {
       const fgGrad = ctx.createLinearGradient(0, 0, 120, 120);
       fgGrad.addColorStop(0, "#6B4B10");
       fgGrad.addColorStop(0.55, "#563B0C");
@@ -333,10 +494,10 @@
       ctx.lineWidth = 1.6;
       ctx.stroke(path2d);
     } else {
-      ctx.fillStyle = TILE_COLORS[type];
+      ctx.fillStyle = pal.glyphColor || TILE_COLORS[type];
       ctx.fill(path2d, "evenodd");
-      ctx.strokeStyle = "rgba(22, 16, 12, 0.42)";
-      ctx.lineWidth = 1.8;
+      ctx.strokeStyle = pal.darkFace ? "rgba(70, 48, 12, 0.45)" : "rgba(22, 16, 12, 0.38)";
+      ctx.lineWidth = 1.6;
       ctx.stroke(path2d);
     }
     ctx.restore();
@@ -382,20 +543,27 @@
     return canvas;
   }
 
-  function createDiceFaceCanvas(type) {
+  function createDiceFaceCanvas(type, skinId = activeSkinId) {
     const size = 256;
     const canvas = document.createElement("canvas");
     canvas.width = size;
     canvas.height = size;
     const ctx = canvas.getContext("2d");
 
+    const pal = getSkinConfig(skinId).normal;
     const grad = ctx.createLinearGradient(0, 0, size, size);
-    grad.addColorStop(0, TILE_BODY_PALETTE.normal.faceTop);
-    grad.addColorStop(1, TILE_BODY_PALETTE.normal.faceBottom);
+    if (pal.faceMid) {
+      grad.addColorStop(0, pal.faceTop);
+      grad.addColorStop(0.5, pal.faceMid);
+      grad.addColorStop(1, pal.faceBottom);
+    } else {
+      grad.addColorStop(0, pal.faceTop);
+      grad.addColorStop(1, pal.faceBottom);
+    }
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, size, size);
 
-    ctx.strokeStyle = "rgba(85, 76, 65, 0.24)";
+    ctx.strokeStyle = pal.darkFace ? "rgba(232, 197, 110, 0.28)" : "rgba(85, 76, 65, 0.24)";
     ctx.lineWidth = 5;
     ctx.strokeRect(12, 12, size - 24, size - 24);
 
@@ -407,7 +575,7 @@
     ctx.save();
     ctx.translate(ox, oy);
     ctx.scale(gs / 120, gs / 120);
-    ctx.fillStyle = TILE_COLORS[type];
+    ctx.fillStyle = pal.glyphColor || TILE_COLORS[type];
     ctx.fill(path2d, "evenodd");
     ctx.restore();
 
@@ -418,6 +586,10 @@
     GLYPH_PATHS,
     TILE_COLORS,
     TILE_BODY_PALETTE,
+    TILE_SKINS,
+    getSkinConfig,
+    getActiveSkin,
+    setActiveSkin,
     injectTileSvgDefs,
     createTileGlyphSVG,
     createTileElement,

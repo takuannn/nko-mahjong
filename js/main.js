@@ -2,10 +2,10 @@
   "use strict";
 
   const {
+    BASE_DECK_COUNTS,
     INITIAL_HAND_SIZE,
     INITIAL_WALL_SIZE,
     BASE_MAX_WALL_SIZE,
-    SECRET_START_ROUND,
     createTile,
     sortHand,
     createRoundDeck,
@@ -24,9 +24,10 @@
     registerGlobalLogicDebug
   } = NS.Logic;
 
-  const { chooseKanAction, chooseDiscardUid } = NS.CpuAI;
-
   const {
+    TILE_SKINS,
+    getSkinConfig,
+    setActiveSkin,
     injectTileSvgDefs,
     createTileElement,
     createSideTileIconSVG
@@ -51,6 +52,99 @@
   };
 
   const SETTINGS_STORAGE_KEY = "nko_mahjong_settings_v1";
+  const PROGRESS_STORAGE_KEY = "nko_mahjong_progress_v1";
+  const SKIN_ORDER = ["normal", "monotone", "gold", "black_gold"];
+
+  const YAKU_CATALOG = [
+    { id: "MANKO",          name: "MANKO",          hanText: `${HAN_MARK}0`, isGold: false },
+    { id: "CHINKO",         name: "CHINKO",         hanText: `${HAN_MARK}0`, isGold: false },
+    { id: "UNKO",           name: "UNKO",           hanText: `${HAN_MARK}1`, isGold: false },
+    { id: "UNCHI",          name: "UNCHI",          hanText: `${HAN_MARK}1`, isGold: false },
+    { id: "OMANKO",         name: "OMANKO",         hanText: `${HAN_MARK}1`, isGold: false },
+    { id: "OCHINKO",        name: "OCHINKO",        hanText: `${HAN_MARK}1`, isGold: false },
+    { id: "RYAN-MANKO",     name: "RYAN-MANKO",     hanText: `${HAN_MARK}1`, isGold: false },
+    { id: "RYAN-CHINKO",    name: "RYAN-CHINKO",    hanText: `${HAN_MARK}1`, isGold: false },
+    { id: "RINSHAN",        name: "RINSHAN",        hanText: `${HAN_MARK}1`, isGold: false },
+    { id: "HAITEI",         name: "HAITEI",         hanText: `${HAN_MARK}1`, isGold: false },
+    { id: "MANMAN",         name: "MANMAN",         hanText: `${HAN_MARK}2`, isGold: false },
+    { id: "CHINCHIN",       name: "CHINCHIN",       hanText: `${HAN_MARK}2`, isGold: false },
+    { id: "UN-ITSU",        name: "UN-ITSU",        hanText: `${HAN_MARK}2`, isGold: false },
+    { id: "MAN-ITSU",       name: "MAN-ITSU",       hanText: `${HAN_MARK}2`, isGold: false },
+    { id: "CHIN-ITSU",      name: "CHIN-ITSU",      hanText: `${HAN_MARK}2`, isGold: false },
+    { id: "OSECHI",         name: "OSECHI",         hanText: `${HAN_MARK}3`, isGold: true },
+    { id: "RYAN-UNKO",      name: "RYAN-UNKO",      hanText: `${HAN_MARK}3`, isGold: false },
+    { id: "RYAN-UNCHI",     name: "RYAN-UNCHI",     hanText: `${HAN_MARK}3`, isGold: false },
+    { id: "RYAN-OMANKO",    name: "RYAN-OMANKO",    hanText: `${HAN_MARK}3`, isGold: false },
+    { id: "RYAN-OCHINKO",   name: "RYAN-OCHINKO",   hanText: `${HAN_MARK}3`, isGold: false },
+    { id: "OMANMAN",        name: "OMANMAN",        hanText: `${HAN_MARK}4`, isGold: false },
+    { id: "OCHINCHIN",      name: "OCHINCHIN",      hanText: `${HAN_MARK}4`, isGold: false },
+    { id: "RYAN-MANMAN",    name: "RYAN-MANMAN",    hanText: `${HAN_MARK}5`, isGold: false },
+    { id: "RYAN-CHINCHIN",  name: "RYAN-CHINCHIN",  hanText: `${HAN_MARK}5`, isGold: false },
+    { id: "RYAN-OMANMAN",   name: "RYAN-OMANMAN",   hanText: `${HAN_MARK}9`, isGold: false },
+    { id: "RYAN-OCHINCHIN", name: "RYAN-OCHINCHIN", hanText: `${HAN_MARK}9`, isGold: false },
+    { id: "SAN-UNKO",       name: "SAN-UNKO",       hanText: `${HAN_MARK}10`, isGold: false },
+    { id: "SAN-UNCHI",      name: "SAN-UNCHI",      hanText: `${HAN_MARK}10`, isGold: false },
+    { id: "SAN-MANKO",      name: "SAN-MANKO",      hanText: `${HAN_MARK}10`, isGold: false },
+    { id: "SAN-CHINKO",     name: "SAN-CHINKO",     hanText: `${HAN_MARK}10`, isGold: false },
+    { id: "OSECHINKO",      name: "OSECHINKO",      hanText: "YAKUMAN",      isGold: true }
+  ];
+
+  const VALID_YAKU_IDS = new Set(YAKU_CATALOG.map((item) => item.id));
+
+  function createDefaultProgress() {
+    return {
+      bestScore: 0,
+      bestRound: 0,
+      achievedYaku: [],
+      unlockedSkins: ["normal"],
+      selectedSkin: "normal"
+    };
+  }
+
+  function loadProgress() {
+    const def = createDefaultProgress();
+    try {
+      const raw = window.localStorage && window.localStorage.getItem(PROGRESS_STORAGE_KEY);
+      if (!raw) return def;
+      const parsed = JSON.parse(raw);
+      const bestScore = Number.isFinite(Number(parsed.bestScore)) ? Math.max(0, Math.floor(Number(parsed.bestScore))) : 0;
+      const bestRound = Number.isFinite(Number(parsed.bestRound)) ? Math.max(0, Math.floor(Number(parsed.bestRound))) : 0;
+      const achievedSet = new Set();
+      if (Array.isArray(parsed.achievedYaku)) {
+        for (const id of parsed.achievedYaku) {
+          if (VALID_YAKU_IDS.has(id)) achievedSet.add(id);
+        }
+      }
+      const skinSet = new Set(["normal"]);
+      if (Array.isArray(parsed.unlockedSkins)) {
+        for (const sid of parsed.unlockedSkins) {
+          if (TILE_SKINS[sid]) skinSet.add(sid);
+        }
+      }
+      const selectedSkin = skinSet.has(parsed.selectedSkin) ? parsed.selectedSkin : "normal";
+      return {
+        bestScore,
+        bestRound,
+        achievedYaku: Array.from(achievedSet),
+        unlockedSkins: Array.from(skinSet),
+        selectedSkin
+      };
+    } catch (_) {
+      return def;
+    }
+  }
+
+  function saveProgress(nextProgress) {
+    try {
+      if (window.localStorage) {
+        window.localStorage.setItem(PROGRESS_STORAGE_KEY, JSON.stringify(nextProgress));
+      }
+    } catch (_) {
+      // Ignore storage errors
+    }
+  }
+
+  let progress = loadProgress();
 
   function loadEffectsSetting() {
     try {
@@ -93,8 +187,6 @@
     isRinshan: false,
     effectsEnabled: loadEffectsSetting(),
     phase: "title", // 'title' | 'player' | 'animating' | 'choosing' | 'roundClear' | 'gameOver'
-    playMode: "manual", // 'manual' | 'auto'
-    autoSpeed: 1,       // 1 | 2
     paused: false,
     runId: 0,           // Monotonic generation token to abort stale async flows on restart/title return
     pendingConfirmAction: null,
@@ -122,8 +214,6 @@
     wallCard: document.getElementById("wallCard"),
     wallMeterFill: document.getElementById("wallMeterFill"),
     hudDoraSlot: document.getElementById("hudDoraSlot"),
-    autoControls: document.getElementById("autoControls"),
-    btnAutoSpeed: document.getElementById("btnAutoSpeed"),
     btnMenu: document.getElementById("btnMenu"),
     actionPopup: document.getElementById("actionPopup"),
     btnTsumo: document.getElementById("btnTsumo"),
@@ -133,9 +223,18 @@
     choiceList: document.getElementById("choiceList"),
     btnChoiceCancel: document.getElementById("btnChoiceCancel"),
     titleScreen: document.getElementById("titleScreen"),
+    titleBestScore: document.getElementById("titleBestScore"),
     btnStartManual: document.getElementById("btnStartManual"),
-    btnStartAuto: document.getElementById("btnStartAuto"),
     btnTitleSetting: document.getElementById("btnTitleSetting"),
+    btnTitleGallery: document.getElementById("btnTitleGallery"),
+    galleryModal: document.getElementById("galleryModal"),
+    galleryCard: document.getElementById("galleryCard"),
+    btnGalleryClose: document.getElementById("btnGalleryClose"),
+    galleryTabBtns: Array.from(document.querySelectorAll("[data-gallery-tab]")),
+    galleryYakuProgress: document.getElementById("galleryYakuProgress"),
+    galleryPanelTiles: document.getElementById("galleryPanelTiles"),
+    galleryPanelYaku: document.getElementById("galleryPanelYaku"),
+    galleryPanelSkin: document.getElementById("galleryPanelSkin"),
     diceOverlay: document.getElementById("diceOverlay"),
     diceBannerTitle: document.getElementById("diceBannerTitle"),
     diceCube: document.getElementById("diceCube"),
@@ -195,7 +294,7 @@
       await waitMs(step);
       if (state.runId !== runId) return false;
       if (!state.paused) {
-        elapsed += step * (state.playMode === "auto" ? state.autoSpeed : 1);
+        elapsed += step;
       }
     }
     return true;
@@ -218,11 +317,79 @@
     dom.btnToggleEffects.classList.toggle("off", !state.effectsEnabled);
   }
 
+  function renderTitleBestScore() {
+    if (dom.titleBestScore) {
+      dom.titleBestScore.textContent = `BEST SCORE ${progress.bestScore.toLocaleString()}`;
+    }
+  }
+
+  function recordProgress({ score = 0, round = 0, win = null } = {}) {
+    let changed = false;
+    const cleanScore = Math.max(0, Math.floor(Number(score) || 0));
+    const cleanRound = Math.max(0, Math.floor(Number(round) || 0));
+    if (cleanScore > progress.bestScore) {
+      progress.bestScore = cleanScore;
+      changed = true;
+    }
+    if (cleanRound > progress.bestRound) {
+      progress.bestRound = cleanRound;
+      changed = true;
+    }
+
+    const skinSet = new Set(progress.unlockedSkins);
+    if (cleanRound >= 20 && !skinSet.has("monotone")) {
+      skinSet.add("monotone");
+      changed = true;
+    }
+
+    if (win) {
+      const yakuSet = new Set(progress.achievedYaku);
+      const addYaku = (id) => {
+        if (VALID_YAKU_IDS.has(id) && !yakuSet.has(id)) {
+          yakuSet.add(id);
+          changed = true;
+        }
+      };
+
+      if (Array.isArray(win.allMelds)) {
+        for (const m of win.allMelds) {
+          if (m && m.id) addYaku(m.id);
+        }
+      }
+      if (Array.isArray(win.bonuses)) {
+        for (const b of win.bonuses) {
+          if (!b) continue;
+          if (b.kind === "ipeko" && b.twinId) addYaku(`RYAN-${b.twinId}`);
+          else if (b.kind === "isshoku" && b.label) addYaku(b.label);
+          else if (b.kind === "san" && b.sanBase) addYaku(`SAN-${b.sanBase}`);
+          else if (b.kind === "rinshan") addYaku("RINSHAN");
+          else if (b.kind === "haitei") addYaku("HAITEI");
+        }
+      }
+
+      progress.achievedYaku = Array.from(yakuSet);
+      if (win.hasOsechinko && !skinSet.has("gold")) {
+        skinSet.add("gold");
+        changed = true;
+      }
+      if (progress.achievedYaku.length >= YAKU_CATALOG.length && !skinSet.has("black_gold")) {
+        skinSet.add("black_gold");
+        changed = true;
+      }
+    }
+
+    progress.unlockedSkins = Array.from(skinSet);
+    if (changed) {
+      saveProgress(progress);
+      renderTitleBestScore();
+    }
+  }
+
   function renderHUD() {
     dom.hudRound.textContent = `ROUND ${state.round}`;
     dom.hudScore.textContent = state.totalScore.toLocaleString();
 
-    const isFinalPhase = state.round >= SECRET_START_ROUND && state.phase !== "title";
+    const isFinalPhase = state.round >= 20 && state.phase !== "title";
     dom.appShell.classList.toggle("is-title", state.phase === "title");
     dom.appShell.classList.toggle("final-phase", isFinalPhase);
     SoundFX.setFinalPhase(isFinalPhase);
@@ -260,13 +427,10 @@
       placeholder.textContent = "—";
       dom.hudDoraSlot.appendChild(placeholder);
     }
-
-    dom.autoControls.classList.toggle("active", state.playMode === "auto" && state.phase !== "title");
-    dom.btnAutoSpeed.textContent = `${state.autoSpeed}x`;
   }
 
   function renderActionPopup() {
-    const canManualAct = state.phase === "player" && state.playMode === "manual" && !state.paused;
+    const canManualAct = state.phase === "player" && !state.paused;
     const canTsumo = canManualAct && state.actions.winEval !== null;
     const canKan = canManualAct && state.actions.kanActions.length > 0;
 
@@ -274,6 +438,8 @@
       dom.actionPopup.classList.remove("open");
       dom.btnTsumo.style.display = "none";
       dom.btnKan.style.display = "none";
+      dom.btnKan.textContent = "KAN";
+      dom.btnKan.classList.remove("secret-kan");
       return;
     }
 
@@ -291,7 +457,7 @@
 
   function syncBoard(animateDrawUids = null) {
     if (!renderer) return;
-    const manualInteractive = state.phase === "player" && state.playMode === "manual" && !state.paused;
+    const manualInteractive = state.phase === "player" && !state.paused;
     renderer.syncState({
       hand: state.hand,
       discards: state.discards,
@@ -373,10 +539,10 @@
     }
 
     const target = DICE_TARGET_ROTATIONS[resultType];
-    const isAuto = state.playMode === "auto";
-    const rollMs = isAuto ? Math.round(920 / state.autoSpeed) : 920;
-    const landMs = isAuto ? Math.round(920 / state.autoSpeed) : 920;
-    const doneMs = isAuto ? Math.round(1680 / state.autoSpeed) : 1720;
+    const isRinshan = mode === "RINSHAN";
+    const rollMs = isRinshan ? 560 : 580;
+    const landMs = isRinshan ? 560 : 580;
+    const doneMs = isRinshan ? 920 : 1020;
 
     return new Promise((resolve) => {
       let settled = false;
@@ -457,7 +623,7 @@
       if (renderer) renderer.triggerShake(variant === "kan" ? 0.72 : 1.0, 0.36);
 
       if (!isTsumoFast) {
-        SoundFX.playCutinSe(variant);
+        SoundFX.playCutinSe(variant, romajiText);
       }
 
       const durationMs = isTsumoFast ? 940 : 1320;
@@ -537,6 +703,10 @@
   async function startRound(wallSize, runId = state.runId) {
     if (state.runId !== runId) return;
 
+    if (state.round >= 20) {
+      recordProgress({ score: state.totalScore, round: state.round, win: null });
+    }
+
     const startTotalTiles = wallSize + INITIAL_HAND_SIZE;
     state.phase = "animating";
     state.hand = [];
@@ -598,16 +768,11 @@
     state.phase = "player";
     refreshActions();
     renderAll(null);
-
-    if (state.playMode === "auto") {
-      scheduleAutoStep(runId);
-    }
   }
 
-  function startNewGame(mode = state.playMode) {
+  function startNewGame() {
     state.runId += 1;
     const myRunId = state.runId;
-    state.playMode = mode;
     state.paused = false;
     state.round = 0;
     state.clearedRounds = 0;
@@ -762,10 +927,6 @@
     state.phase = "player";
     refreshActions();
     renderAll(null);
-
-    if (state.playMode === "auto") {
-      scheduleAutoStep(runId);
-    }
   }
 
   async function executeKakan(kakanOption, runId = state.runId) {
@@ -833,10 +994,6 @@
     state.phase = "player";
     refreshActions();
     renderAll(null);
-
-    if (state.playMode === "auto") {
-      scheduleAutoStep(runId);
-    }
   }
 
   function openKanChoicePicker() {
@@ -929,22 +1086,20 @@
     state.pendingNextMaxWall = nextMaxWall;
     state.pendingNextWallCount = nextWallCount;
 
-    // Stage 2: Special yaku cut-ins play strictly AFTER reveal linger (skip duplicate OSECHINKO cut-in)
-    let playedCutin = false;
+    recordProgress({ score: state.totalScore, round: state.round, win });
+
+    // Stage 2: Special yaku cut-ins play strictly AFTER reveal linger (skip duplicate OSECHINKO cut-in & avoid YAKUMAN after SAN)
     if (!isInstantOsechinko && win.hasOsechinko) {
       await playCutIn("OSECHINKO", "secret", runId);
       if (state.runId !== runId) return;
-      playedCutin = true;
     }
     if (win.isSan) {
       await playCutIn(win.sanCutinText, "san", runId);
       if (state.runId !== runId) return;
-      playedCutin = true;
     }
-    if (win.isKazoeYakuman) {
+    if (win.isKazoeYakuman && !win.isSan) {
       await playCutIn("YAKUMAN", "yakuman", runId);
       if (state.runId !== runId) return;
-      playedCutin = true;
     }
 
     showRoundClearModal({
@@ -963,10 +1118,9 @@
     const bonusRows = [];
 
     if (win.isSan) {
-      const unitHan = win.allMelds[0] ? win.allMelds[0].han : 0;
       meldRows.push({
         label: `SAN-${win.sanBase}`,
-        han: unitHan * 3 + 6
+        han: 10
       });
     } else {
       const grouped = new Map();
@@ -1266,13 +1420,6 @@
         return;
       }
     }
-
-    if (state.playMode === "auto") {
-      if (!(await waitPausableMs(1500, runId))) return;
-      if (state.phase === "roundClear" && state.runId === runId) {
-        advanceToNextRound(runId);
-      }
-    }
   }
 
   function advanceToNextRound(runId = state.runId) {
@@ -1285,6 +1432,7 @@
 
   function showGameOverModal() {
     state.phase = "gameOver";
+    recordProgress({ score: state.totalScore, round: state.clearedRounds, win: null });
     renderHUD();
     SoundFX.onGameOver();
     dom.overTotalScore.textContent = state.totalScore.toLocaleString();
@@ -1330,38 +1478,202 @@
     state.phase = "player";
     refreshActions();
     renderAll(null);
-
-    if (state.playMode === "auto") {
-      scheduleAutoStep(runId);
-    }
   }
 
-  /**
-   * Auto-mode step runner: evaluates Tsumo -> Kan -> CPU Discard with human-watchable delays & pause support.
-   */
-  async function scheduleAutoStep(runId) {
-    if (state.runId !== runId || state.playMode !== "auto" || state.phase !== "player") return;
+  let activeGalleryTab = "tiles";
 
-    if (!(await waitPausableMs(580, runId))) return;
-    if (state.runId !== runId || state.playMode !== "auto" || state.phase !== "player") return;
+  function renderGalleryTiles() {
+    if (!dom.galleryPanelTiles) return;
+    const grid = document.createElement("div");
+    grid.className = "gallery-tiles-grid";
 
-    if (state.actions.winEval !== null) {
-      await handleTsumo(runId);
-      return;
-    }
+    const secretHeader = document.createElement("div");
+    secretHeader.className = "gallery-secret-header";
+    secretHeader.textContent = "SECRET";
+    grid.appendChild(secretHeader);
 
-    if (state.actions.kanActions.length > 0) {
-      const chosenKan = chooseKanAction(state.hand, state.melds, state.actions.kanActions);
-      if (chosenKan) {
-        await runKanAction(chosenKan, runId);
-        return;
+    const tileCols = [];
+    for (const type of ["A", "B", "C", "D", "E", "F"]) {
+      const cols = Math.round((BASE_DECK_COUNTS[type] || 0) / 4);
+      for (let c = 0; c < cols; c++) {
+        tileCols.push(type);
       }
     }
 
-    const discardUid = chooseDiscardUid(state.hand, state.melds, state.doraType, state.wall.length);
-    if (discardUid !== null) {
-      await handleDiscard(discardUid, runId);
+    for (let colIdx = 0; colIdx < tileCols.length; colIdx++) {
+      const type = tileCols[colIdx];
+      for (let rowIdx = 0; rowIdx < 4; rowIdx++) {
+        const el = createTileElement(type, "tile-gallery");
+        el.style.gridColumn = String(colIdx + 1);
+        el.style.gridRow = String(rowIdx + 2);
+        grid.appendChild(el);
+      }
     }
+
+    const secretEl = document.createElement("div");
+    secretEl.className = "tile gallery-secret-tile";
+    secretEl.style.gridColumn = "14";
+    secretEl.style.gridRow = "2";
+    const secretQ = document.createElement("span");
+    secretQ.className = "gallery-secret-q";
+    secretQ.textContent = "?";
+    secretEl.appendChild(secretQ);
+    grid.appendChild(secretEl);
+
+    dom.galleryPanelTiles.innerHTML = "";
+    dom.galleryPanelTiles.appendChild(grid);
+  }
+
+  function renderGalleryYaku() {
+    if (!dom.galleryPanelYaku) return;
+    const achievedSet = new Set(progress.achievedYaku);
+    const achievedCount = YAKU_CATALOG.reduce((acc, item) => acc + (achievedSet.has(item.id) ? 1 : 0), 0);
+
+    if (dom.galleryYakuProgress) {
+      dom.galleryYakuProgress.textContent = `${achievedCount} / ${YAKU_CATALOG.length}`;
+    }
+
+    const grid = document.createElement("div");
+    grid.className = "gallery-yaku-grid";
+
+    for (const item of YAKU_CATALOG) {
+      const unlocked = achievedSet.has(item.id);
+      const row = document.createElement("div");
+      row.className = "gallery-yaku-row";
+      if (!unlocked) row.classList.add("locked");
+      if (item.isGold) row.classList.add("gold");
+
+      const nameEl = document.createElement("span");
+      nameEl.className = "gallery-yaku-name";
+      nameEl.textContent = unlocked ? item.name : "?????";
+
+      const hanEl = document.createElement("span");
+      hanEl.className = "gallery-yaku-han";
+      hanEl.textContent = item.hanText;
+
+      row.append(nameEl, hanEl);
+      grid.appendChild(row);
+    }
+
+    dom.galleryPanelYaku.innerHTML = "";
+    dom.galleryPanelYaku.appendChild(grid);
+  }
+
+  function selectGallerySkin(skinId) {
+    if (!progress.unlockedSkins.includes(skinId)) return;
+    if (progress.selectedSkin === skinId) return;
+    progress.selectedSkin = skinId;
+    saveProgress(progress);
+    setActiveSkin(skinId);
+    if (renderer && typeof renderer.invalidateTileMaterials === "function") {
+      renderer.invalidateTileMaterials();
+    }
+    renderHUD();
+    renderGallery();
+  }
+
+  function renderGallerySkins() {
+    if (!dom.galleryPanelSkin) return;
+    const unlockedSet = new Set(progress.unlockedSkins);
+    const grid = document.createElement("div");
+    grid.className = "gallery-skin-grid";
+
+    for (const skinId of SKIN_ORDER) {
+      const skin = getSkinConfig(skinId);
+      const unlocked = unlockedSet.has(skinId);
+      const isSelected = progress.selectedSkin === skinId;
+
+      const card = document.createElement("div");
+      card.className = "gallery-skin-card";
+      if (!unlocked) card.classList.add("locked");
+      if (isSelected) card.classList.add("is-active");
+
+      const preview = document.createElement("div");
+      preview.className = "gallery-skin-preview";
+      if (unlocked) {
+        preview.dataset.skinPreview = skinId;
+        preview.appendChild(createTileElement("D", "tile-skin-sample", "", false, false));
+      } else {
+        const lockedTile = document.createElement("div");
+        lockedTile.className = "tile tile-skin-sample skin-locked-tile";
+        const q = document.createElement("span");
+        q.className = "skin-locked-q";
+        q.textContent = "?";
+        lockedTile.appendChild(q);
+        preview.appendChild(lockedTile);
+      }
+
+      const meta = document.createElement("div");
+      meta.className = "gallery-skin-meta";
+
+      const nameEl = document.createElement("div");
+      nameEl.className = "gallery-skin-name";
+      nameEl.textContent = unlocked ? skin.name : "?????";
+      meta.appendChild(nameEl);
+
+      if (!unlocked && skin.unlockLabel) {
+        const condEl = document.createElement("div");
+        condEl.className = "gallery-skin-cond";
+        condEl.textContent = skin.unlockLabel;
+        meta.appendChild(condEl);
+      }
+
+      const actionBtn = document.createElement("button");
+      actionBtn.type = "button";
+      actionBtn.className = "skin-action-btn";
+      if (!unlocked) {
+        actionBtn.textContent = "LOCKED";
+        actionBtn.disabled = true;
+      } else if (isSelected) {
+        actionBtn.textContent = "ACTIVE";
+        actionBtn.classList.add("is-active");
+        actionBtn.disabled = true;
+      } else {
+        actionBtn.textContent = "SELECT";
+        actionBtn.addEventListener("click", () => selectGallerySkin(skinId));
+      }
+      meta.appendChild(actionBtn);
+
+      card.append(preview, meta);
+      grid.appendChild(card);
+    }
+
+    dom.galleryPanelSkin.innerHTML = "";
+    dom.galleryPanelSkin.appendChild(grid);
+  }
+
+  function renderGallery() {
+    if (dom.galleryCard) {
+      dom.galleryCard.dataset.activeTab = activeGalleryTab;
+    }
+    for (const btn of dom.galleryTabBtns) {
+      const isAct = btn.dataset.galleryTab === activeGalleryTab;
+      btn.classList.toggle("active", isAct);
+    }
+    if (dom.galleryPanelTiles) dom.galleryPanelTiles.classList.toggle("active", activeGalleryTab === "tiles");
+    if (dom.galleryPanelYaku) dom.galleryPanelYaku.classList.toggle("active", activeGalleryTab === "yaku");
+    if (dom.galleryPanelSkin) dom.galleryPanelSkin.classList.toggle("active", activeGalleryTab === "skin");
+
+    renderGalleryTiles();
+    renderGalleryYaku();
+    renderGallerySkins();
+  }
+
+  function switchGalleryTab(tabId) {
+    if (tabId !== "tiles" && tabId !== "yaku" && tabId !== "skin") return;
+    activeGalleryTab = tabId;
+    renderGallery();
+  }
+
+  function openGallery() {
+    progress = loadProgress();
+    activeGalleryTab = "tiles";
+    renderGallery();
+    dom.galleryModal.classList.add("open");
+  }
+
+  function closeGallery() {
+    dom.galleryModal.classList.remove("open");
   }
 
   function openMenu(fromTitle = false) {
@@ -1405,31 +1717,41 @@
     // Seamless title buttons
     dom.btnStartManual.addEventListener("click", () => {
       SoundFX.unlock();
-      startNewGame("manual");
-    });
-    dom.btnStartAuto.addEventListener("click", () => {
-      SoundFX.unlock();
-      startNewGame("auto");
+      startNewGame();
     });
     dom.btnTitleSetting.addEventListener("click", () => {
       SoundFX.unlock();
       openMenu(true);
     });
+    if (dom.btnTitleGallery) {
+      dom.btnTitleGallery.addEventListener("click", () => {
+        SoundFX.unlock();
+        openGallery();
+      });
+    }
 
-    // Auto speed toggle
-    dom.btnAutoSpeed.addEventListener("click", () => {
-      state.autoSpeed = state.autoSpeed === 1 ? 2 : 1;
-      renderHUD();
-    });
+    if (dom.btnGalleryClose) {
+      dom.btnGalleryClose.addEventListener("click", closeGallery);
+    }
+    if (dom.galleryModal) {
+      dom.galleryModal.addEventListener("click", (e) => {
+        if (e.target === dom.galleryModal) closeGallery();
+      });
+    }
+    for (const tabBtn of dom.galleryTabBtns) {
+      tabBtn.addEventListener("click", () => {
+        switchGalleryTab(tabBtn.dataset.galleryTab);
+      });
+    }
 
     // Manual action buttons
     dom.btnTsumo.addEventListener("click", () => {
-      if (state.playMode !== "manual" || state.paused) return;
+      if (state.paused) return;
       handleTsumo(state.runId);
     });
 
     dom.btnKan.addEventListener("click", () => {
-      if (state.playMode !== "manual" || state.paused || state.phase !== "player" || state.actions.kanActions.length === 0) return;
+      if (state.paused || state.phase !== "player" || state.actions.kanActions.length === 0) return;
       const oseAction = state.actions.kanActions.find((act) => act && act.meld && act.meld.id === "OSECHINKO");
       const immediate = oseAction || (state.actions.kanActions.length === 1 ? state.actions.kanActions[0] : null);
       if (immediate) {
@@ -1447,11 +1769,10 @@
     });
 
     dom.btnNextRound.addEventListener("click", () => {
-      if (state.playMode === "auto") return;
       advanceToNextRound(state.runId);
     });
 
-    dom.btnRetry.addEventListener("click", () => startNewGame(state.playMode));
+    dom.btnRetry.addEventListener("click", () => startNewGame());
     dom.btnOverTitle.addEventListener("click", () => returnToTitle());
 
     // Menu / Setting modal
@@ -1500,26 +1821,34 @@
       state.pendingConfirmAction = null;
       dom.menuConfirmBox.classList.remove("open");
       if (act === "restart") {
-        startNewGame(state.playMode);
+        startNewGame();
       } else if (act === "title") {
         returnToTitle();
       }
     });
 
     document.addEventListener("keydown", (e) => {
-      if (e.key === "Escape" && dom.menuModal.classList.contains("open")) {
-        closeMenu();
+      if (e.key === "Escape") {
+        if (dom.galleryModal && dom.galleryModal.classList.contains("open")) {
+          closeGallery();
+          return;
+        }
+        if (dom.menuModal.classList.contains("open")) {
+          closeMenu();
+        }
       }
     });
   }
 
   async function boot() {
+    setActiveSkin(progress.selectedSkin);
+    renderTitleBestScore();
     renderAudioMenuUI();
     bindEvents();
 
     const callbacks = {
       onDiscard: (uid) => {
-        if (state.playMode === "manual" && !state.paused) {
+        if (!state.paused) {
           handleDiscard(uid, state.runId);
         }
       }

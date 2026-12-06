@@ -10,6 +10,8 @@
 
   const {
     TILE_BODY_PALETTE,
+    getSkinConfig,
+    getActiveSkin,
     createTileFaceCanvas,
     createTileBumpCanvas
   } = NS.TileAssets;
@@ -170,6 +172,7 @@
 
       this.isPortrait = false;
       this.hasMelds = false;
+      this.handScale = 1.0;
       this.lastViewState = null;
 
       this.baseCamPos = { x: 0.0, y: 10.0, z: 12.6 };
@@ -243,17 +246,19 @@
       this.scene.add(ambient);
 
       const spot = new THREE.SpotLight(0xfff4e0, 1.32, 48, Math.PI * 0.36, 0.78, 1.15);
-      spot.position.set(0.0, 15.2, 2.2);
-      spot.target.position.set(0.0, 0.0, 1.2);
+      spot.position.set(0.0, 17.5, 4.5);
+      spot.target.position.set(0.0, 0.0, 2.0);
       spot.castShadow = true;
       spot.shadow.mapSize.set(1024, 1024);
       spot.shadow.camera.near = 4;
       spot.shadow.camera.far = 32;
-      spot.shadow.bias = -0.0005;
+      spot.shadow.bias = -0.0001;
+      spot.shadow.normalBias = 0.015;
+      spot.shadow.radius = 2.0;
       this.scene.add(spot);
       this.scene.add(spot.target);
 
-      const frontFill = new THREE.DirectionalLight(0xf2efe8, 0.34);
+      const frontFill = new THREE.DirectionalLight(0xf2efe8, 0.26);
       frontFill.position.set(0.3, 6.2, 12.2);
       this.scene.add(frontFill);
 
@@ -339,8 +344,8 @@
       this.camera.updateProjectionMatrix();
 
       const targetX = 0.0;
-      const targetZ = this.isPortrait ? 0.55 : 0.85;
-      const reqHalfW = this.isPortrait ? 6.55 : 8.55;
+      const targetZ = this.isPortrait ? 0.15 : 0.85;
+      const reqHalfW = this.isPortrait ? 6.55 : 9.10;
       const reqHalfH = this.isPortrait ? 6.75 : 6.15;
 
       const dirY = Math.sin(CAMERA_ELEV_RAD);
@@ -377,7 +382,7 @@
       const h = this.container.clientHeight || window.innerHeight;
       if (!w || !h) return;
 
-      let handCenterX = (!this.isPortrait && this.hasMelds) ? -0.45 : 0.0;
+      let handCenterX = (!this.isPortrait && this.hasMelds) ? -1.25 : 0.0;
       if (this.handMeshes.length > 0) {
         let minX = Infinity;
         let maxX = -Infinity;
@@ -391,10 +396,11 @@
         }
       }
 
+      const hScale = this.handScale || 1.0;
       const theta = Math.abs(STAND_TILT_X);
-      const handTopY = standingBaseY(STAND_TILT_X) + (TILE_H * 0.5) * Math.cos(theta) + 0.34;
-      const zBack = 5.05 - (TILE_H * 0.5) * Math.sin(theta);
-      const zFront = 5.05 + (TILE_H * 0.5) * Math.sin(theta);
+      const handTopY = (standingBaseY(STAND_TILT_X) + (TILE_H * 0.5) * Math.cos(theta)) * hScale + 0.34;
+      const zBack = 5.05 - (TILE_H * 0.5) * hScale * Math.sin(theta);
+      const zFront = 5.05 + (TILE_H * 0.5) * hScale * Math.sin(theta);
 
       const ptBack = new this.THREE.Vector3(handCenterX, handTopY, zBack).project(this.camera);
       const ptFront = new this.THREE.Vector3(handCenterX, handTopY, zFront).project(this.camera);
@@ -538,31 +544,68 @@
       if (this.callbacks.onDiscard) this.callbacks.onDiscard(uid);
     }
 
+    invalidateTileMaterials() {
+      for (const entry of this.materialCache.values()) {
+        if (entry && entry.faceMat) {
+          if (entry.faceMat.map) entry.faceMat.map.dispose();
+          entry.faceMat.dispose();
+        }
+      }
+      this.materialCache.clear();
+
+      for (const bodySet of this.bodyMatCache.values()) {
+        if (bodySet) {
+          if (bodySet.frontMat) bodySet.frontMat.dispose();
+          if (bodySet.backMat) bodySet.backMat.dispose();
+        }
+      }
+      this.bodyMatCache.clear();
+
+      if (this.wallBodyMats) {
+        if (this.wallBodyMats.frontMat) this.wallBodyMats.frontMat.dispose();
+        if (this.wallBodyMats.backMat) this.wallBodyMats.backMat.dispose();
+        this.wallBodyMats = null;
+      }
+
+      if (this.lastViewState) {
+        this.syncState({ ...this.lastViewState, animateDrawUids: null, animateDrawUid: null });
+      }
+    }
+
     _getTileAssets(type, isDora, isRinshanTile = false) {
-      const key = `${type}_${isDora ? "dora" : "norm"}_${isRinshanTile ? "rin" : "std"}`;
+      const skinId = getActiveSkin();
+      const key = `${skinId}_${type}_${isDora ? "dora" : "norm"}_${isRinshanTile ? "rin" : "std"}`;
       if (this.materialCache.has(key)) return this.materialCache.get(key);
 
       const THREE = this.THREE;
-      const isGold = type === "G";
-      const pal = isGold
-        ? TILE_BODY_PALETTE.gold
-        : (isDora ? TILE_BODY_PALETTE.dora : TILE_BODY_PALETTE.normal);
+      const isSecretG = type === "G";
+      const skin = getSkinConfig(skinId);
+      const skinVariant = isRinshanTile ? skin.rinshan : skin.normal;
+      const pal = isSecretG ? TILE_BODY_PALETTE.gold : skinVariant;
+      const sideHex = (!isSecretG && isDora && skinId === "normal")
+        ? TILE_BODY_PALETTE.dora.side
+        : pal.side;
+      const backHex = isSecretG
+        ? (isRinshanTile ? skin.rinshan.back : TILE_BODY_PALETTE.gold.back)
+        : skinVariant.back;
 
-      const bodyKey = `${isGold ? "gold" : (isDora ? "dora" : "norm")}_${isRinshanTile ? "rin" : "std"}`;
+      const bodyKey = `${skinId}_${isSecretG ? "gold" : (isDora ? "dora" : "norm")}_${isRinshanTile ? "rin" : "std"}`;
       let bodySet = this.bodyMatCache.get(bodyKey);
       if (!bodySet) {
+        const isMetallic = isSecretG || Boolean(pal.metallic);
+        const frontRough = isSecretG ? 0.45 : (isDora && !pal.metallic ? 0.68 : (pal.roughness ?? 0.80));
+        const frontMetal = isSecretG ? 0.45 : (pal.metalness ?? 0.01);
         const frontMat = new THREE.MeshStandardMaterial({
-          color: new THREE.Color(pal.side),
-          roughness: isGold ? 0.45 : (isDora ? 0.68 : 0.80),
-          metalness: isGold ? 0.45 : (isDora ? 0.03 : 0.01),
-          emissive: (!isGold && isDora) ? new THREE.Color(0x4a1114) : new THREE.Color(0x000000),
-          emissiveIntensity: (!isGold && isDora) ? 0.22 : 0.0
+          color: new THREE.Color(sideHex),
+          roughness: frontRough,
+          metalness: frontMetal,
+          emissive: (!isSecretG && isDora) ? new THREE.Color(0x4a1114) : new THREE.Color(0x000000),
+          emissiveIntensity: (!isSecretG && isDora) ? 0.22 : 0.0
         });
-        const backHex = isRinshanTile ? (pal.rinshanBack || "#6FA8BA") : pal.back;
         const backMat = new THREE.MeshStandardMaterial({
           color: new THREE.Color(backHex),
-          roughness: isGold ? 0.46 : 0.72,
-          metalness: isGold ? 0.40 : 0.02
+          roughness: isMetallic ? 0.46 : 0.72,
+          metalness: isMetallic ? 0.42 : 0.02
         });
         bodySet = { frontMat, backMat };
         this.bodyMatCache.set(bodyKey, bodySet);
@@ -575,18 +618,20 @@
         this.bumpTexCache.set(type, bumpTex);
       }
 
-      const faceTex = new THREE.CanvasTexture(createTileFaceCanvas(type, isDora));
+      const faceTex = new THREE.CanvasTexture(createTileFaceCanvas(type, isDora, isRinshanTile, skinId));
       applySRGB(THREE, faceTex);
       faceTex.anisotropy = 4;
 
+      const faceRough = isSecretG ? 0.42 : (isDora && !pal.metallic ? 0.64 : (pal.faceRoughness ?? 0.84));
+      const faceMetal = isSecretG ? 0.42 : (pal.faceMetalness ?? 0.01);
       const faceMat = new THREE.MeshStandardMaterial({
         map: faceTex,
         bumpMap: bumpTex,
         bumpScale: 0.04,
-        roughness: isGold ? 0.42 : (isDora ? 0.64 : 0.84),
-        metalness: isGold ? 0.42 : (isDora ? 0.04 : 0.01),
-        emissive: (!isGold && isDora) ? new THREE.Color(0x5c1418) : new THREE.Color(0x000000),
-        emissiveIntensity: (!isGold && isDora) ? 0.30 : 0.0
+        roughness: faceRough,
+        metalness: faceMetal,
+        emissive: (!isSecretG && isDora) ? new THREE.Color(0x5c1418) : new THREE.Color(0x000000),
+        emissiveIntensity: (!isSecretG && isDora) ? 0.30 : 0.0
       });
 
       const entry = {
@@ -621,17 +666,17 @@
     _getWallBodyMaterials() {
       if (this.wallBodyMats) return this.wallBodyMats;
       const THREE = this.THREE;
-      const pal = TILE_BODY_PALETTE.normal;
+      const pal = getSkinConfig(getActiveSkin()).normal;
       this.wallBodyMats = {
         frontMat: new THREE.MeshStandardMaterial({
           color: new THREE.Color(pal.side),
-          roughness: 0.82,
-          metalness: 0.01
+          roughness: pal.roughness ?? 0.82,
+          metalness: pal.metalness ?? 0.01
         }),
         backMat: new THREE.MeshStandardMaterial({
           color: new THREE.Color(pal.back),
-          roughness: 0.74,
-          metalness: 0.02
+          roughness: pal.metallic ? 0.46 : 0.74,
+          metalness: pal.metallic ? 0.42 : 0.02
         })
       };
       return this.wallBodyMats;
@@ -650,8 +695,11 @@
       const totalInitial = Math.max(wallCount, roundStartWallCount || wallCount);
       const totalStacks = Math.ceil(totalInitial / 2);
 
-      const scale = this.isPortrait ? 0.44 : 0.56;
-      const pitch = TILE_W * scale * 1.05;
+      const baseScale = this.isPortrait ? 0.58 : 0.70;
+      const maxHalfW = this.isPortrait ? 7.10 : 8.60;
+      const rawHalfW = ((totalStacks - 1) * TILE_W * baseScale * 1.03 + TILE_W * baseScale) * 0.5;
+      const scale = rawHalfW > maxHalfW ? baseScale * (maxHalfW / rawHalfW) : baseScale;
+      const pitch = TILE_W * scale * 1.03;
       const startX = -((totalStacks - 1) * pitch) * 0.5;
       const wallZ = this.isPortrait ? -5.35 : -5.45;
       const layerH = TILE_D * scale;
@@ -742,16 +790,17 @@
       const totalCount = hand.length;
       if (totalCount === 0) return;
 
-      const tilePitch = TILE_W * 1.06; // Guaranteed minimum clear spacing between adjacent tiles
+      this.handScale = this.isPortrait ? 1.0 : 0.94;
+      const tilePitch = TILE_W * this.handScale * 1.06; // Guaranteed minimum clear spacing between adjacent tiles
       const lastSlotIdx = totalCount - 1;
       const lastTile = hand[lastSlotIdx];
       const hasDrawnGap = Boolean(
         preserveDrawnGap || (lastDrawnUid !== null && lastTile && lastTile.uid === lastDrawnUid)
       );
-      const gapOffset = hasDrawnGap ? TILE_W * 0.44 : 0;
-      const centerShiftX = (!this.isPortrait && this.hasMelds) ? -0.45 : 0.0;
+      const gapOffset = hasDrawnGap ? TILE_W * this.handScale * 0.44 : 0;
+      const centerShiftX = (!this.isPortrait && this.hasMelds) ? -1.25 : 0.0;
 
-      const baseY = standingBaseY(STAND_TILT_X);
+      const baseY = standingBaseY(STAND_TILT_X) * this.handScale;
       const baseZ = 5.05;
 
       for (let i = 0; i < totalCount; i++) {
@@ -763,6 +812,7 @@
         // Only the rightmost slot (i === totalCount - 1) receives the tsumo gap
         const isDrawnSlot = hasDrawnGap && i === lastSlotIdx;
         const mesh = this._createTileMesh(tile.type, isDora, isRinshan);
+        mesh.scale.setScalar(this.handScale);
 
         const targetX = (i - (totalCount - 1) * 0.5) * tilePitch
           + centerShiftX
@@ -924,14 +974,14 @@
       this._clearGroup(this.meldGroup);
       if (!melds || melds.length === 0) return;
 
-      const scale = this.isPortrait ? 0.62 : 0.66;
+      const scale = this.isPortrait ? 0.78 : 0.84;
       const flatY = (TILE_D * scale) * 0.5;
       const wFlat = TILE_W * scale;
       const hFlat = TILE_H * scale;
       const gap = 0.045;
 
-      const anchorRightX = this.isPortrait ? 5.65 : 7.10;
-      const baseZ = this.isPortrait ? 2.95 : 4.35;
+      const anchorRightX = this.isPortrait ? 5.75 : 8.45;
+      const baseZ = this.isPortrait ? 2.60 : 4.45;
       const rowStepZ = -(hFlat * 1.14);
 
       for (let mIdx = 0; mIdx < melds.length; mIdx++) {
@@ -999,7 +1049,8 @@
           ease = 1.0 - Math.sin(u * Math.PI) * 0.035;
         }
         const curRot = anim.startRot + (anim.endRot - anim.startRot) * ease;
-        const curY = standingBaseY(curRot);
+        const hScale = this.handScale || 1.0;
+        const curY = standingBaseY(curRot) * hScale;
         for (const mesh of anim.meshes) {
           mesh.rotation.x = curRot;
           mesh.position.y = curY;
@@ -1007,7 +1058,7 @@
         if (p >= 1) {
           for (const mesh of anim.meshes) {
             mesh.rotation.x = anim.endRot;
-            mesh.position.y = standingBaseY(anim.endRot);
+            mesh.position.y = standingBaseY(anim.endRot) * hScale;
             mesh.userData.isRevealed = true;
           }
           const done = anim.resolve;

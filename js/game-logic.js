@@ -28,7 +28,7 @@
     { id: "MANKO",  tiles: ["B", "D", "E"], romaji: "MANKO",  han: 0, size: 3 },
     { id: "CHINKO", tiles: ["C", "D", "E"], romaji: "CHINKO", han: 0, size: 3 },
     { id: "UNCHI",  tiles: ["A", "D", "C"], romaji: "UNCHI",  han: 1, size: 3 },
-    { id: "OSECHI", tiles: ["F", "G", "C"], romaji: "OSECHI", han: 2, size: 3 }
+    { id: "OSECHI", tiles: ["F", "G", "C"], romaji: "OSECHI", han: 3, size: 3 }
   ];
 
   const KAN_MELDS = [
@@ -307,16 +307,17 @@
       sanName = `SAN-${sanBase}`;
       sanCutinText = `SAN-${sanBase}`;
       sanAudioKey = `san_${sanBase.toLowerCase()}`;
+      const sanBonusHan = 10 - (allMelds[0].han * 3);
       bonuses.push({
         kind: "san",
         sanBase,
         tiles: allMelds[0].tiles.slice(),
         label: sanCutinText,
         romaji: sanCutinText,
-        han: 6,
-        hanText: "6 HAN"
+        han: sanBonusHan,
+        hanText: `${sanBonusHan} HAN`
       });
-      nonDoraYakuHan += 6;
+      nonDoraYakuHan += sanBonusHan;
     } else {
       let prefixTiles = null;
       let romajiTag = null;
@@ -335,8 +336,8 @@
         bonuses.push({
           kind: "isshoku",
           prefixTiles,
-          label: `${romajiTag}-ALL`,
-          romaji: `${romajiTag}-ALL`,
+          label: `${romajiTag}-ITSU`,
+          romaji: `${romajiTag}-ITSU`,
           han: 2,
           hanText: "2 HAN"
         });
