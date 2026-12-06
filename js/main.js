@@ -145,23 +145,23 @@
 
   let progress = loadProgress();
 
-  function loadEffectsSetting() {
+  function loadFastModeSetting() {
     try {
       const raw = window.localStorage && window.localStorage.getItem(SETTINGS_STORAGE_KEY);
-      if (!raw) return true;
+      if (!raw) return false;
       const parsed = JSON.parse(raw);
-      if (typeof parsed.effectsEnabled === "boolean") return parsed.effectsEnabled;
-      if (typeof parsed.diceRollEnabled === "boolean") return parsed.diceRollEnabled;
-      return true;
+      if (typeof parsed.fastMode === "boolean") return parsed.fastMode;
+      if (typeof parsed.effectsEnabled === "boolean") return !parsed.effectsEnabled;
+      return false;
     } catch (_) {
-      return true;
+      return false;
     }
   }
 
-  function saveEffectsSetting(enabled) {
+  function saveFastModeSetting(enabled) {
     try {
       if (window.localStorage) {
-        window.localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify({ effectsEnabled: Boolean(enabled) }));
+        window.localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify({ fastMode: Boolean(enabled) }));
       }
     } catch (_) {
       // Ignore storage errors
@@ -184,7 +184,7 @@
     lastDrawnUid: null,
     preserveDrawnGap: false,
     isRinshan: false,
-    effectsEnabled: loadEffectsSetting(),
+    fastMode: loadFastModeSetting(),
     phase: "title", // 'title' | 'player' | 'animating' | 'choosing' | 'roundClear' | 'gameOver'
     paused: false,
     runId: 0,           // Monotonic generation token to abort stale async flows on restart/title return
@@ -268,7 +268,7 @@
     sliderSe: document.getElementById("sliderSe"),
     btnMuteBgm: document.getElementById("btnMuteBgm"),
     sliderBgm: document.getElementById("sliderBgm"),
-    btnToggleEffects: document.getElementById("btnToggleEffects"),
+    btnToggleFastMode: document.getElementById("btnToggleFastMode"),
     menuConfirmBox: document.getElementById("menuConfirmBox"),
     menuConfirmText: document.getElementById("menuConfirmText"),
     btnMenuConfirmNo: document.getElementById("btnMenuConfirmNo"),
@@ -288,7 +288,7 @@
    */
   async function waitPausableMs(ms, runId) {
     let elapsed = 0;
-    const step = 40;
+    const step = 20;
     while (elapsed < ms) {
       if (state.runId !== runId) return false;
       await waitMs(step);
@@ -298,6 +298,12 @@
       }
     }
     return true;
+  }
+
+  function applyFastModeToRenderer() {
+    if (renderer && typeof renderer.setFastMode === "function") {
+      renderer.setFastMode(state.fastMode);
+    }
   }
 
   function renderAudioMenuUI() {
@@ -313,8 +319,10 @@
       btn.setAttribute("aria-pressed", String(Boolean(ch.muted)));
       slider.value = String(Math.round(ch.volume * 100));
     }
-    dom.btnToggleEffects.textContent = state.effectsEnabled ? "ON" : "OFF";
-    dom.btnToggleEffects.classList.toggle("off", !state.effectsEnabled);
+    if (dom.btnToggleFastMode) {
+      dom.btnToggleFastMode.textContent = state.fastMode ? "ON" : "OFF";
+      dom.btnToggleFastMode.classList.toggle("off", !state.fastMode);
+    }
   }
 
   function renderTitleBestScore() {
@@ -511,6 +519,7 @@
   async function playRoundSplash(roundNum, startTotalTiles, runId) {
     if (state.runId !== runId) return false;
     const isHigh = roundNum >= 20;
+    const fast = Boolean(state.fastMode);
     dom.roundSplashText.textContent = `ROUND ${roundNum}`;
 
     if (dom.roundSplashTiles) {
@@ -521,30 +530,31 @@
       dom.roundSplashTiles.appendChild(countSpan);
     }
 
-    dom.roundSplash.classList.remove("active", "high-round");
+    dom.roundSplash.classList.remove("active", "high-round", "fast-mode");
     if (isHigh) {
       dom.roundSplash.classList.add("high-round");
       SoundFX.roundBell();
     }
+    if (fast) {
+      dom.roundSplash.classList.add("fast-mode");
+    }
     void dom.roundSplash.offsetWidth;
     dom.roundSplash.classList.add("active");
 
-    const ok = await waitPausableMs(isHigh ? 1120 : 900, runId);
-    dom.roundSplash.classList.remove("active", "high-round");
+    const splashMs = fast ? (isHigh ? 370 : 350) : (isHigh ? 1120 : 900);
+    const ok = await waitPausableMs(splashMs, runId);
+    dom.roundSplash.classList.remove("active", "high-round", "fast-mode");
     return ok;
   }
 
   function playNkoDice(mode = "DORA", predeterminedType = null, runId = state.runId) {
     const resultType = predeterminedType || rollNkoDiceType();
-    if (!state.effectsEnabled) {
-      return Promise.resolve(resultType);
-    }
-
     const target = DICE_TARGET_ROTATIONS[resultType];
     const isRinshan = mode === "RINSHAN";
-    const rollMs = isRinshan ? 560 : 580;
-    const landMs = isRinshan ? 560 : 580;
-    const doneMs = isRinshan ? 920 : 1020;
+    const fast = Boolean(state.fastMode);
+    const rollMs = fast ? (isRinshan ? 220 : 240) : (isRinshan ? 560 : 580);
+    const landMs = fast ? (isRinshan ? 220 : 240) : (isRinshan ? 560 : 580);
+    const doneMs = fast ? (isRinshan ? 380 : 420) : (isRinshan ? 920 : 1020);
 
     return new Promise((resolve) => {
       let settled = false;
@@ -613,34 +623,70 @@
       }
       dom.cutinRomaji.textContent = romajiText;
 
-      dom.cutinOverlay.classList.remove("active", "secret", "yakuman", "cutin-yakuman-gold", "tsumo-fast");
+      dom.cutinOverlay.classList.remove("active", "secret", "yakuman", "cutin-yakuman-gold", "cutin-fast", "tsumo-fast");
       void dom.cutinOverlay.offsetWidth;
 
       const isTsumoFast = variant === "tsumo";
+      const isSecret = variant === "secret";
+      // Keep OSECHINKO (secret) full-speed even in Fast Mode; shorten all standard cut-ins
+      const useFast = Boolean(state.fastMode) && !isSecret;
+
       if (isTsumoFast) dom.cutinOverlay.classList.add("tsumo-fast");
-      if (variant === "secret") dom.cutinOverlay.classList.add("secret");
+      if (useFast) dom.cutinOverlay.classList.add("cutin-fast");
+      if (isSecret) dom.cutinOverlay.classList.add("secret");
       if (variant === "yakuman") dom.cutinOverlay.classList.add("yakuman");
       if (options && options.isYakumanGold) dom.cutinOverlay.classList.add("cutin-yakuman-gold");
       dom.cutinOverlay.classList.add("active");
 
-      if (renderer) renderer.triggerShake(variant === "kan" ? 0.72 : 1.0, 0.36);
+      const shakeDur = useFast ? 0.18 : 0.36;
+      if (renderer) renderer.triggerShake(variant === "kan" ? 0.72 : 1.0, shakeDur);
 
       if (!isTsumoFast) {
         SoundFX.playCutinSe(variant, romajiText);
       }
 
-      const durationMs = isTsumoFast ? 940 : 1320;
-      window.setTimeout(() => {
-        dom.cutinOverlay.classList.remove("active", "secret", "yakuman", "cutin-yakuman-gold", "tsumo-fast");
+      let settled = false;
+      let timerId = null;
+      const finish = () => {
+        if (settled) return;
+        settled = true;
+        if (timerId !== null) window.clearTimeout(timerId);
+        if (isSecret) dom.cutinOverlay.removeEventListener("click", finish);
+        dom.cutinOverlay.classList.remove("active", "secret", "yakuman", "cutin-yakuman-gold", "cutin-fast", "tsumo-fast");
         resolve();
-      }, durationMs);
+      };
+
+      if (isSecret) {
+        dom.cutinOverlay.addEventListener("click", finish);
+      }
+
+      const durationMs = useFast ? (isTsumoFast ? 360 : 420) : (isTsumoFast ? 940 : 1320);
+      timerId = window.setTimeout(finish, durationMs);
     });
   }
 
-  async function playOsechinkoIntro(runId = state.runId) {
+  async function playOsechinkoIntro(runId = state.runId, rinshanFlags = null) {
     if (state.runId !== runId || !dom.osechinkoIntroOverlay || !dom.osechinkoIntroStage) return;
 
+    const flags = Array.isArray(rinshanFlags) ? rinshanFlags : [];
+    let skipped = false;
+    const onSkip = () => {
+      skipped = true;
+    };
+    const waitIntroStep = async (ms) => {
+      let elapsed = 0;
+      const step = 20;
+      while (elapsed < ms) {
+        if (skipped || state.runId !== runId) return false;
+        await waitMs(step);
+        if (skipped || state.runId !== runId) return false;
+        if (!state.paused) elapsed += step;
+      }
+      return true;
+    };
+
     const cleanup = () => {
+      dom.osechinkoIntroOverlay.removeEventListener("click", onSkip);
       dom.osechinkoIntroOverlay.classList.remove("active", "phase-split", "phase-drop", "phase-lock");
       dom.osechinkoIntroStage.innerHTML = "";
     };
@@ -651,7 +697,7 @@
 
     const row = document.createElement("div");
     row.className = "osechinko-intro-row";
-    row.appendChild(createTileElement("F", "tile-lg", "", state.doraType === "F"));
+    row.appendChild(createTileElement("F", "tile-lg", "", state.doraType === "F", Boolean(flags[0])));
 
     const insertSlot = document.createElement("div");
     insertSlot.className = "osechinko-insert-slot";
@@ -659,13 +705,15 @@
     goldSlit.className = "osechinko-gold-slit";
     const dropWrap = document.createElement("div");
     dropWrap.className = "osechinko-drop-g";
-    dropWrap.appendChild(createTileElement("G", "tile-lg", "", state.doraType === "G"));
+    dropWrap.appendChild(createTileElement("G", "tile-lg", "", state.doraType === "G", Boolean(flags[1])));
     insertSlot.appendChild(goldSlit);
     insertSlot.appendChild(dropWrap);
     row.appendChild(insertSlot);
 
-    for (const type of ["C", "D", "E"]) {
-      row.appendChild(createTileElement(type, "tile-lg", "", state.doraType === type));
+    const tailTypes = ["C", "D", "E"];
+    for (let idx = 0; idx < tailTypes.length; idx++) {
+      const type = tailTypes[idx];
+      row.appendChild(createTileElement(type, "tile-lg", "", state.doraType === type, Boolean(flags[2 + idx])));
     }
 
     dom.osechinkoIntroStage.appendChild(flash);
@@ -673,22 +721,23 @@
 
     dom.osechinkoIntroOverlay.classList.remove("active", "phase-split", "phase-drop", "phase-lock");
     void dom.osechinkoIntroOverlay.offsetWidth;
+    dom.osechinkoIntroOverlay.addEventListener("click", onSkip);
     dom.osechinkoIntroOverlay.classList.add("active");
 
-    if (!(await waitPausableMs(180, runId))) {
+    if (!(await waitIntroStep(180))) {
       cleanup();
       return;
     }
     dom.osechinkoIntroOverlay.classList.add("phase-split");
     SoundFX.playOsechinkoSlideSe();
 
-    if (!(await waitPausableMs(280, runId))) {
+    if (!(await waitIntroStep(280))) {
       cleanup();
       return;
     }
     dom.osechinkoIntroOverlay.classList.add("phase-drop");
 
-    if (!(await waitPausableMs(160, runId))) {
+    if (!(await waitIntroStep(160))) {
       cleanup();
       return;
     }
@@ -696,7 +745,7 @@
     SoundFX.playOsechinkoLockSe();
     if (renderer) renderer.triggerShake(1.05, 0.34);
 
-    if (!(await waitPausableMs(260, runId))) {
+    if (!(await waitIntroStep(260))) {
       cleanup();
       return;
     }
@@ -733,13 +782,13 @@
     if (!(await playRoundSplash(state.round, startTotalTiles, runId))) return;
     if (state.runId !== runId) return;
 
-    // Step 1: Roll NKO DICE to determine Dora FIRST (or instant if Dice Roll OFF)
+    // Step 1: Roll NKO DICE to determine Dora FIRST
     const doraResult = await playNkoDice("DORA", null, runId);
     if (state.runId !== runId) return;
 
     state.doraType = doraResult;
     renderHUD();
-    if (!(await waitPausableMs(150, runId))) return;
+    if (!(await waitPausableMs(state.fastMode ? 45 : 150, runId))) return;
 
     // Step 2: Mahjong-style rhythmic dealing (4 -> 4 unsorted -> ripai sort -> 1 drawn)
     const dealSource = deck.rawHand || deck.hand;
@@ -748,25 +797,25 @@
     state.undealtHandCount = Math.max(0, INITIAL_HAND_SIZE - batch1.length);
     SoundFX.dealBatch(4);
     renderAll(batch1.map((t) => t.uid));
-    if (!(await waitPausableMs(180, runId))) return;
+    if (!(await waitPausableMs(state.fastMode ? 50 : 180, runId))) return;
 
     const batch2 = dealSource.slice(4, 8);
     state.hand = dealSource.slice();
     state.undealtHandCount = 0;
     SoundFX.dealBatch(4);
     renderAll(batch2.map((t) => t.uid));
-    if (!(await waitPausableMs(240, runId))) return;
+    if (!(await waitPausableMs(state.fastMode ? 60 : 240, runId))) return;
 
     state.hand = sortHand(state.hand);
     renderAll(null);
-    if (!(await waitPausableMs(180, runId))) return;
+    if (!(await waitPausableMs(state.fastMode ? 50 : 180, runId))) return;
 
     const drawn = state.wall.shift();
     state.hand.push(drawn);
     state.lastDrawnUid = drawn.uid;
     SoundFX.dealBatch(1);
     renderAll(drawn.uid);
-    if (!(await waitPausableMs(210, runId))) return;
+    if (!(await waitPausableMs(state.fastMode ? 70 : 210, runId))) return;
 
     state.phase = "player";
     refreshActions();
@@ -791,11 +840,11 @@
     dom.roundClearModal.classList.remove("open");
     dom.gameOverModal.classList.remove("open");
     dom.diceOverlay.classList.remove("active", "landed", "mode-dora", "mode-rinshan");
-    dom.cutinOverlay.classList.remove("active", "secret", "yakuman", "cutin-yakuman-gold", "tsumo-fast");
+    dom.cutinOverlay.classList.remove("active", "secret", "yakuman", "cutin-yakuman-gold", "cutin-fast", "tsumo-fast");
     if (dom.osechinkoIntroOverlay) {
       dom.osechinkoIntroOverlay.classList.remove("active", "phase-split", "phase-drop", "phase-lock");
     }
-    dom.roundSplash.classList.remove("active", "high-round");
+    dom.roundSplash.classList.remove("active", "high-round", "fast-mode");
 
     SoundFX.onGameReset();
     startRound(INITIAL_WALL_SIZE, myRunId);
@@ -824,11 +873,11 @@
     dom.choiceBanner.classList.remove("open");
     dom.actionPopup.classList.remove("open");
     dom.diceOverlay.classList.remove("active", "landed", "mode-dora", "mode-rinshan");
-    dom.cutinOverlay.classList.remove("active", "secret", "yakuman", "cutin-yakuman-gold", "tsumo-fast");
+    dom.cutinOverlay.classList.remove("active", "secret", "yakuman", "cutin-yakuman-gold", "cutin-fast", "tsumo-fast");
     if (dom.osechinkoIntroOverlay) {
       dom.osechinkoIntroOverlay.classList.remove("active", "phase-split", "phase-drop", "phase-lock");
     }
-    dom.roundSplash.classList.remove("active", "high-round");
+    dom.roundSplash.classList.remove("active", "high-round", "fast-mode");
     dom.titleScreen.classList.add("open");
 
     SoundFX.onGameReset();
@@ -878,7 +927,7 @@
     state.melds.push({ ...oseMeld, rinshanFlags: consumed.rinshanFlags });
     renderAll(null);
 
-    await playOsechinkoIntro(runId);
+    await playOsechinkoIntro(runId, consumed.rinshanFlags);
     if (state.runId !== runId) return;
 
     await playCutIn(oseMeld.romaji, "secret", runId);
@@ -925,7 +974,7 @@
     state.isRinshan = true;
     SoundFX.dealBatch(1);
     renderAll(bonusTile.uid);
-    if (!(await waitPausableMs(210, runId))) return;
+    if (!(await waitPausableMs(state.fastMode ? 90 : 210, runId))) return;
 
     state.phase = "player";
     refreshActions();
@@ -961,7 +1010,7 @@
     renderAll(null);
 
     if (kakanOption.toMeld.id === "OSECHINKO") {
-      await playOsechinkoIntro(runId);
+      await playOsechinkoIntro(runId, nextFlags);
       if (state.runId !== runId) return;
 
       await playCutIn(kakanOption.toMeld.romaji, "secret", runId);
@@ -992,11 +1041,28 @@
     state.isRinshan = true;
     SoundFX.dealBatch(1);
     renderAll(bonusTile.uid);
-    if (!(await waitPausableMs(210, runId))) return;
+    if (!(await waitPausableMs(state.fastMode ? 90 : 210, runId))) return;
 
     state.phase = "player";
     refreshActions();
     renderAll(null);
+  }
+
+  function computeKanPreviewRinshanFlags(item) {
+    if (!item || !item.meld) return [];
+    if (item.kind === "kakan" && item.fromMeld && item.toMeld) {
+      const baseFlags = Array.isArray(item.fromMeld.rinshanFlags)
+        ? item.fromMeld.rinshanFlags.slice()
+        : new Array(item.fromMeld.tiles.length).fill(false);
+      const reqTile = item.toMeld.requiredTile || "F";
+      const matched = state.hand.find((t) => t && t.type === reqTile);
+      const reqFlag = Boolean(matched && matched.isRinshanTile);
+      const insertIdx = item.toMeld.id === "OSECHINKO" ? 1 : 0;
+      baseFlags.splice(insertIdx, 0, reqFlag);
+      return baseFlags;
+    }
+    const consumed = consumeTilesKeepingHoles(state.hand, item.meld.tiles);
+    return consumed ? consumed.rinshanFlags : new Array(item.meld.tiles.length).fill(false);
   }
 
   function openKanChoicePicker() {
@@ -1006,14 +1072,16 @@
 
     for (const item of state.actions.kanActions) {
       const meld = item.meld;
+      const previewFlags = computeKanPreviewRinshanFlags(item);
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = "choice-card";
 
       const preview = document.createElement("div");
       preview.className = "meld-tiles";
-      for (const t of meld.tiles) {
-        preview.appendChild(createTileElement(t, "tile-xs", "", state.doraType === t));
+      for (let i = 0; i < meld.tiles.length; i++) {
+        const t = meld.tiles[i];
+        preview.appendChild(createTileElement(t, "tile-xs", "", state.doraType === t, Boolean(previewFlags[i])));
       }
 
       btn.appendChild(preview);
@@ -1039,14 +1107,15 @@
 
     if (!isInstantOsechinko) {
       // Stage 1: Trigger TSUMO cut-in simultaneously with slamming the rightmost winning tile
+      const fast = Boolean(state.fastMode);
       const onSingleImpact = () => {
         if (state.runId !== runId) return;
         SoundFX.tsumoImpact();
-        if (renderer) renderer.triggerShake(0.48, 0.16);
+        if (renderer) renderer.triggerShake(0.48, fast ? 0.09 : 0.16);
       };
       const onRestImpact = () => {
         if (state.runId !== runId) return;
-        if (renderer) renderer.triggerShake(0.74, 0.22);
+        if (renderer) renderer.triggerShake(0.74, fast ? 0.12 : 0.22);
       };
 
       const cutinPromise = playCutIn("TSUMO", "tsumo", runId);
@@ -1055,7 +1124,7 @@
           await renderer.playTsumoRevealSingle(onSingleImpact);
           if (state.runId !== runId) return;
         }
-        if (!(await waitPausableMs(180, runId))) return;
+        if (!(await waitPausableMs(fast ? 70 : 180, runId))) return;
         if (renderer && typeof renderer.playTsumoRevealRest === "function") {
           await renderer.playTsumoRevealRest(onRestImpact);
         } else if (renderer && typeof renderer.playTsumoReveal === "function") {
@@ -1066,8 +1135,8 @@
       await Promise.all([cutinPromise, slamPromise]);
       if (state.runId !== runId) return;
 
-      // Extended linger (+0.5s) after full reveal before result / special cut-ins
-      if (!(await waitPausableMs(680, runId))) return;
+      // Linger after full reveal before result / special cut-ins
+      if (!(await waitPausableMs(fast ? 220 : 680, runId))) return;
     }
 
     const remainingWall = state.wall.length;
@@ -1341,89 +1410,83 @@
     dom.btnNextRound.textContent = "NEXT";
 
     const seqBlocks = [...yakuElements, dom.clearRankBox, dom.clearWallCalc, dom.clearScoreBox, dom.btnNextRound];
+    const fast = Boolean(state.fastMode);
+    const rowStepMs = fast ? 75 : 240;
+    const rankStepMs = fast ? 80 : 250;
+    const completeStepMs = fast ? 85 : 280;
 
-    if (!state.effectsEnabled) {
-      // EFFECTS OFF: display all result blocks immediately without sequential animation or step SEs
+    // Sequential reveal (normal or accelerated 75-85ms Fast Mode) + tap-to-skip
+    for (const el of seqBlocks) {
+      el.classList.add("seq-hidden");
+      el.classList.remove("seq-visible");
+    }
+    dom.btnNextRound.disabled = true;
+
+    let revealDone = false;
+    let skipped = false;
+
+    const revealAllImmediate = () => {
       for (const el of seqBlocks) {
-        el.classList.remove("seq-hidden");
         el.classList.add("seq-visible");
       }
       dom.btnNextRound.disabled = false;
-      dom.roundClearModal.classList.add("open");
-    } else {
-      // EFFECTS ON: automatic sequential reveal with ascending SEs (+ optional tap-to-skip)
-      for (const el of seqBlocks) {
-        el.classList.add("seq-hidden");
-        el.classList.remove("seq-visible");
-      }
-      dom.btnNextRound.disabled = true;
+    };
 
-      let revealDone = false;
-      let skipped = false;
-
-      const revealAllImmediate = () => {
-        for (const el of seqBlocks) {
-          el.classList.add("seq-visible");
-        }
-        dom.btnNextRound.disabled = false;
-      };
-
-      const onModalSkipClick = (e) => {
-        if (state.runId !== runId || state.phase !== "roundClear") {
-          dom.roundClearModal.removeEventListener("click", onModalSkipClick, true);
-          return;
-        }
-        if (revealDone) return;
-        e.preventDefault();
-        e.stopPropagation();
-        skipped = true;
-        revealDone = true;
-        revealAllImmediate();
+    const onModalSkipClick = (e) => {
+      if (state.runId !== runId || state.phase !== "roundClear") {
         dom.roundClearModal.removeEventListener("click", onModalSkipClick, true);
-      };
-      dom.roundClearModal.addEventListener("click", onModalSkipClick, true);
-
-      dom.roundClearModal.classList.add("open");
-
-      // 1) Auto-reveal yaku rows top-to-bottom (~0.24s step)
-      for (let i = 0; i < yakuElements.length; i++) {
-        if (skipped || state.runId !== runId) break;
-        if (!(await waitPausableMs(240, runId))) break;
-        if (skipped || state.runId !== runId) break;
-        yakuElements[i].classList.add("seq-visible");
-        SoundFX.resultStep(i);
-      }
-
-      // 2) Reveal Han / Rank box (~0.25s later)
-      if (!skipped && state.runId === runId) {
-        if (await waitPausableMs(250, runId)) {
-          if (!skipped && state.runId === runId) {
-            dom.clearRankBox.classList.add("seq-visible");
-            SoundFX.resultRank();
-          }
-        }
-      }
-
-      // 3) Reveal Tile Recovery + Score Box + enable NEXT (~0.28s later)
-      if (!skipped && state.runId === runId) {
-        if (await waitPausableMs(280, runId)) {
-          if (!skipped && state.runId === runId) {
-            dom.clearWallCalc.classList.add("seq-visible");
-            dom.clearScoreBox.classList.add("seq-visible");
-            dom.btnNextRound.classList.add("seq-visible");
-            dom.btnNextRound.disabled = false;
-            SoundFX.resultComplete();
-          }
-        }
-      }
-
-      revealDone = true;
-      dom.roundClearModal.removeEventListener("click", onModalSkipClick, true);
-      if (state.runId === runId && state.phase === "roundClear") {
-        revealAllImmediate();
-      } else {
         return;
       }
+      if (revealDone) return;
+      e.preventDefault();
+      e.stopPropagation();
+      skipped = true;
+      revealDone = true;
+      revealAllImmediate();
+      dom.roundClearModal.removeEventListener("click", onModalSkipClick, true);
+    };
+    dom.roundClearModal.addEventListener("click", onModalSkipClick, true);
+
+    dom.roundClearModal.classList.add("open");
+
+    // 1) Auto-reveal yaku rows top-to-bottom
+    for (let i = 0; i < yakuElements.length; i++) {
+      if (skipped || state.runId !== runId) break;
+      if (!(await waitPausableMs(rowStepMs, runId))) break;
+      if (skipped || state.runId !== runId) break;
+      yakuElements[i].classList.add("seq-visible");
+      SoundFX.resultStep(i);
+    }
+
+    // 2) Reveal Han / Rank box
+    if (!skipped && state.runId === runId) {
+      if (await waitPausableMs(rankStepMs, runId)) {
+        if (!skipped && state.runId === runId) {
+          dom.clearRankBox.classList.add("seq-visible");
+          SoundFX.resultRank();
+        }
+      }
+    }
+
+    // 3) Reveal Tile Recovery + Score Box + enable NEXT
+    if (!skipped && state.runId === runId) {
+      if (await waitPausableMs(completeStepMs, runId)) {
+        if (!skipped && state.runId === runId) {
+          dom.clearWallCalc.classList.add("seq-visible");
+          dom.clearScoreBox.classList.add("seq-visible");
+          dom.btnNextRound.classList.add("seq-visible");
+          dom.btnNextRound.disabled = false;
+          SoundFX.resultComplete();
+        }
+      }
+    }
+
+    revealDone = true;
+    dom.roundClearModal.removeEventListener("click", onModalSkipClick, true);
+    if (state.runId === runId && state.phase === "roundClear") {
+      revealAllImmediate();
+    } else {
+      return;
     }
   }
 
@@ -1461,7 +1524,7 @@
     SoundFX.discard();
 
     renderAll(null);
-    if (!(await waitPausableMs(280, runId))) return;
+    if (!(await waitPausableMs(state.fastMode ? 120 : 280, runId))) return;
 
     state.hand = sortHand(state.hand.filter(Boolean));
     state.preserveDrawnGap = false;
@@ -1470,7 +1533,7 @@
       state.lastDrawnUid = null;
       state.actions = { winEval: null, kanActions: [] };
       renderAll(null);
-      if (!(await waitPausableMs(1000, runId))) return;
+      if (!(await waitPausableMs(state.fastMode ? 450 : 1000, runId))) return;
       showGameOverModal();
       return;
     }
@@ -1479,7 +1542,7 @@
     state.hand.push(drawn);
     state.lastDrawnUid = drawn.uid;
     renderAll(drawn.uid);
-    if (!(await waitPausableMs(230, runId))) return;
+    if (!(await waitPausableMs(state.fastMode ? 100 : 230, runId))) return;
 
     state.phase = "player";
     refreshActions();
@@ -1800,11 +1863,14 @@
       });
     }
 
-    dom.btnToggleEffects.addEventListener("click", () => {
-      state.effectsEnabled = !state.effectsEnabled;
-      saveEffectsSetting(state.effectsEnabled);
-      renderAudioMenuUI();
-    });
+    if (dom.btnToggleFastMode) {
+      dom.btnToggleFastMode.addEventListener("click", () => {
+        state.fastMode = !state.fastMode;
+        saveFastModeSetting(state.fastMode);
+        applyFastModeToRenderer();
+        renderAudioMenuUI();
+      });
+    }
 
     dom.btnMenuRestart.addEventListener("click", () => {
       askMenuConfirm("restart", "Restart from ROUND 0?");
@@ -1865,6 +1931,7 @@
       await renderer.init(dom.stageViewport, callbacks);
     }
 
+    applyFastModeToRenderer();
     renderAll(null);
   }
 

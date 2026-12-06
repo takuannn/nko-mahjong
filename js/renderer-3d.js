@@ -173,6 +173,7 @@
       this.isPortrait = false;
       this.hasMelds = false;
       this.handScale = 1.0;
+      this.animSpeed = 1.0;
       this.lastViewState = null;
 
       this.baseCamPos = { x: 0.0, y: 10.0, z: 12.6 };
@@ -590,17 +591,20 @@
         : skinVariant.back;
 
       const bodyKey = `${skinId}_${isSecretG ? "gold" : (isDora ? "dora" : "norm")}_${isRinshanTile ? "rin" : "std"}`;
+      const isStandardDora = !isSecretG && isDora && skinId !== "black_gold" && skinId !== "gold";
+
       let bodySet = this.bodyMatCache.get(bodyKey);
       if (!bodySet) {
         const isMetallic = isSecretG || Boolean(pal.metallic);
         const frontRough = isSecretG ? 0.45 : (isDora && !pal.metallic ? 0.68 : (pal.roughness ?? 0.80));
         const frontMetal = isSecretG ? 0.45 : (pal.metalness ?? 0.01);
+
         const frontMat = new THREE.MeshStandardMaterial({
           color: new THREE.Color(sideHex),
           roughness: frontRough,
           metalness: frontMetal,
-          emissive: (!isSecretG && isDora) ? new THREE.Color(0x4a1114) : new THREE.Color(0x000000),
-          emissiveIntensity: (!isSecretG && isDora) ? 0.22 : 0.0
+          emissive: isStandardDora ? new THREE.Color(0x4a1114) : new THREE.Color(0x000000),
+          emissiveIntensity: isStandardDora ? 0.22 : 0.0
         });
         const backMat = new THREE.MeshStandardMaterial({
           color: new THREE.Color(backHex),
@@ -624,14 +628,15 @@
 
       const faceRough = isSecretG ? 0.42 : (isDora && !pal.metallic ? 0.64 : (pal.faceRoughness ?? 0.84));
       const faceMetal = isSecretG ? 0.42 : (pal.faceMetalness ?? 0.01);
+
       const faceMat = new THREE.MeshStandardMaterial({
         map: faceTex,
         bumpMap: bumpTex,
         bumpScale: 0.04,
         roughness: faceRough,
         metalness: faceMetal,
-        emissive: (!isSecretG && isDora) ? new THREE.Color(0x5c1418) : new THREE.Color(0x000000),
-        emissiveIntensity: (!isSecretG && isDora) ? 0.30 : 0.0
+        emissive: isStandardDora ? new THREE.Color(0x5c1418) : new THREE.Color(0x000000),
+        emissiveIntensity: isStandardDora ? 0.30 : 0.0
       });
 
       const entry = {
@@ -1011,6 +1016,10 @@
       this.shakeTimeLeft = this.shakeDuration;
     }
 
+    setFastMode(enabled) {
+      this.animSpeed = enabled ? 2.0 : 1.0;
+    }
+
     _stepFlightArray(arr, dt) {
       for (let i = arr.length - 1; i >= 0; i--) {
         const f = arr[i];
@@ -1029,7 +1038,8 @@
       if (this.disposed) return;
       this.rafId = requestAnimationFrame(this._tick);
 
-      const dt = Math.min(0.05, Math.max(0.001, (now - this.lastTime) * 0.001));
+      const rawDt = Math.min(0.05, Math.max(0.001, (now - this.lastTime) * 0.001));
+      const dt = rawDt * (this.animSpeed || 1.0);
       this.lastTime = now;
 
       if (this.tsumoRevealAnim) {

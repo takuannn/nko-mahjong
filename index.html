@@ -153,6 +153,18 @@
       animation: round-splash-high 1.15s cubic-bezier(0.18, 0.88, 0.3, 1) forwards;
     }
 
+    .round-splash.fast-mode.active {
+      animation-duration: 0.36s;
+    }
+
+    .round-splash.fast-mode.high-round.active {
+      animation-duration: 0.38s;
+    }
+
+    .round-splash.fast-mode.high-round .round-splash-text {
+      animation-duration: 0.38s;
+    }
+
     .round-splash-inner {
       display: flex;
       flex-direction: column;
@@ -633,6 +645,7 @@
       pointer-events: none;
       user-select: none;
       color: var(--tile-color, #4A4A4A);
+      fill: currentColor;
       filter: drop-shadow(0 1px 0 rgba(255, 255, 255, 0.45)) drop-shadow(0 -0.7px 0.5px rgba(18, 12, 10, 0.35));
     }
 
@@ -696,19 +709,23 @@
     :root[data-tile-skin="black_gold"] .tile:not(.tile-G):not(.gallery-secret-tile):not(.skin-locked-tile) {
       --tile-color: #E8C56E;
       --tile-back-shadow: #101216;
-      background: linear-gradient(135deg, #14171B 0%, #1E2228 50%, #282D34 100%);
-      border-color: #6E5828;
+      background: linear-gradient(135deg, #14171B 0%, #1D2127 50%, #262B32 100%);
+      border-color: #464C56;
     }
 
     :root[data-tile-skin="black_gold"] .tile.rinshan-tile:not(.tile-G):not(.gallery-secret-tile):not(.skin-locked-tile) {
-      --tile-color: #E8C56E;
-      --tile-back-shadow: #7A1F2B;
-      background: linear-gradient(135deg, #1A161A 0%, #221B20 50%, #2A2024 100%);
-      border-color: #823640;
+      --tile-color: #DCE3EC;
+      --tile-back-shadow: #101216;
+      background: linear-gradient(135deg, #14171B 0%, #1D2127 50%, #262B32 100%);
+      border-color: #464C56;
     }
 
     :root[data-tile-skin="black_gold"] .tile:not(.tile-G):not(.gallery-secret-tile):not(.skin-locked-tile) .tile-glyph-svg {
       filter: drop-shadow(0 1px 0 rgba(255, 240, 190, 0.2)) drop-shadow(0 -0.8px 0.6px rgba(0, 0, 0, 0.72));
+    }
+
+    :root[data-tile-skin="black_gold"] .tile.rinshan-tile:not(.tile-G):not(.gallery-secret-tile):not(.skin-locked-tile) .tile-glyph-svg {
+      filter: drop-shadow(0 1px 0 rgba(230, 240, 255, 0.22)) drop-shadow(0 -0.8px 0.6px rgba(0, 0, 0, 0.78));
     }
 
     /* Gallery SKIN Card Preview Tiles (Higher specificity than :root[data-tile-skin="..."] so previews never bleed) */
@@ -773,6 +790,19 @@
     :root[data-tile-skin="black_gold"] .dice-core-face { background: #101216; }
     :root[data-tile-skin="black_gold"] .dice-face-svg { color: #E8C56E; }
 
+    .dice-overlay.mode-rinshan .dice-core-face { background: #6FA8BA; }
+
+    :root[data-tile-skin="monotone"] .dice-overlay.mode-rinshan .dice-face { background: linear-gradient(168deg, #EDE4D3 0%, #E2D5BE 100%); border-color: #CEC0A8; }
+    :root[data-tile-skin="monotone"] .dice-overlay.mode-rinshan .dice-core-face { background: #7A6348; }
+
+    :root[data-tile-skin="gold"] .dice-overlay.mode-rinshan .dice-face { background: linear-gradient(135deg, #EAECEF 0%, #DFE3E8 50%, #D4D8DF 100%); border-color: #C4CAD3; }
+    :root[data-tile-skin="gold"] .dice-overlay.mode-rinshan .dice-core-face { background: #C8CDD4; }
+    :root[data-tile-skin="gold"] .dice-overlay.mode-rinshan .dice-face-svg { color: #3A424D; }
+
+    :root[data-tile-skin="black_gold"] .dice-overlay.mode-rinshan .dice-face { background: linear-gradient(135deg, #14171B 0%, #1D2127 50%, #262B32 100%); border-color: #464C56; }
+    :root[data-tile-skin="black_gold"] .dice-overlay.mode-rinshan .dice-core-face { background: #101216; }
+    :root[data-tile-skin="black_gold"] .dice-overlay.mode-rinshan .dice-face-svg { color: #DCE3EC; }
+
     :root[data-tile-skin="monotone"] .side-tile-body { fill: #F8F8F8; stroke: #CFCFD4; }
     :root[data-tile-skin="monotone"] .side-tile-back { fill: #2C3035; }
     :root[data-tile-skin="gold"] .side-tile-body { fill: #E6C775; stroke: #B58D38; }
@@ -822,15 +852,6 @@
         inset 0 0 8px rgba(208, 48, 54, 0.16),
         0 5px 9px rgba(0, 0, 0, 0.45);
       overflow: hidden;
-    }
-
-    :root[data-tile-skin]:not([data-tile-skin="normal"]) .tile.dora-tile {
-      border-color: rgba(220, 62, 68, 0.85);
-      box-shadow:
-        0 3px 0 var(--tile-back-shadow, #C96E1E),
-        0 0 12px rgba(220, 48, 54, 0.56),
-        inset 0 0 10px rgba(220, 48, 54, 0.24),
-        0 5px 9px rgba(0, 0, 0, 0.48);
     }
 
     .tile.dora-tile::before {
@@ -889,11 +910,11 @@
     }
 
     .tile-xs.rinshan-tile {
-      box-shadow: 0 2px 0 #6FA8BA, 0 2px 4px rgba(0, 0, 0, 0.36);
+      box-shadow: 0 2px 0 var(--tile-back-shadow, #6FA8BA), 0 2px 4px rgba(0, 0, 0, 0.36);
     }
 
     .tile-xs.dora-tile.rinshan-tile {
-      box-shadow: 0 2px 0 #6FA8BA, 0 0 9px rgba(208, 48, 54, 0.40), inset 0 0 6px rgba(208, 48, 54, 0.14), 0 2px 4px rgba(0, 0, 0, 0.36);
+      box-shadow: 0 2px 0 var(--tile-back-shadow, #6FA8BA), 0 0 9px rgba(208, 48, 54, 0.40), inset 0 0 6px rgba(208, 48, 54, 0.14), 0 2px 4px rgba(0, 0, 0, 0.36);
     }
 
     .tile-xs.tile-G {
@@ -951,6 +972,133 @@
     .tile-result-hand .tile-glyph-svg {
       width: 82%;
       height: 82%;
+    }
+
+    /* MONOTONE Skin Specific Dora: Preserve Base/Warm-Cream Body + Crimson Aura & 2px Sub-Tile Shadows */
+    :root[data-tile-skin="monotone"] .tile.dora-tile:not(.tile-G):not(.gallery-secret-tile):not(.skin-locked-tile) {
+      border-color: rgba(220, 62, 68, 0.85);
+      box-shadow:
+        0 3px 0 var(--tile-back-shadow, #2C3035),
+        0 0 12px rgba(220, 48, 54, 0.56),
+        inset 0 0 10px rgba(220, 48, 54, 0.24),
+        0 5px 9px rgba(0, 0, 0, 0.48);
+    }
+
+    :root[data-tile-skin="monotone"] .tile.dora-tile.rinshan-tile:not(.tile-G):not(.gallery-secret-tile):not(.skin-locked-tile) {
+      --tile-back-shadow: #7A6348;
+      background: linear-gradient(178deg, #EDE4D3 0%, #E2D5BE 100%);
+      border-color: rgba(220, 62, 68, 0.85);
+      box-shadow:
+        0 3px 0 var(--tile-back-shadow, #7A6348),
+        0 0 12px rgba(220, 48, 54, 0.56),
+        inset 0 0 10px rgba(220, 48, 54, 0.24),
+        0 5px 9px rgba(0, 0, 0, 0.48);
+    }
+
+    :root[data-tile-skin="monotone"] .tile.dora-tile.tile-xs:not(.tile-G):not(.gallery-secret-tile):not(.skin-locked-tile),
+    :root[data-tile-skin="monotone"] .tile.dora-tile.tile-result-hand:not(.tile-G):not(.gallery-secret-tile):not(.skin-locked-tile) {
+      box-shadow:
+        0 2px 0 var(--tile-back-shadow, #2C3035),
+        0 0 9px rgba(220, 48, 54, 0.48),
+        inset 0 0 8px rgba(220, 48, 54, 0.20),
+        0 3px 6px rgba(0, 0, 0, 0.42);
+    }
+
+    :root[data-tile-skin="monotone"] .tile.dora-tile.rinshan-tile.tile-xs:not(.tile-G):not(.gallery-secret-tile):not(.skin-locked-tile),
+    :root[data-tile-skin="monotone"] .tile.dora-tile.rinshan-tile.tile-result-hand:not(.tile-G):not(.gallery-secret-tile):not(.skin-locked-tile) {
+      box-shadow:
+        0 2px 0 var(--tile-back-shadow, #7A6348),
+        0 0 9px rgba(220, 48, 54, 0.48),
+        inset 0 0 8px rgba(220, 48, 54, 0.20),
+        0 3px 6px rgba(0, 0, 0, 0.42);
+    }
+
+    /* BLACK GOLD Skin Specific Dora: Same Obsidian Body/Back, Muted Smoked-Garnet & Blued-Steel Engraving Only */
+    :root[data-tile-skin="black_gold"] .tile.dora-tile:not(.tile-G):not(.gallery-secret-tile):not(.skin-locked-tile) {
+      --tile-color: #A84E4E;
+      --tile-back-shadow: #101216;
+      background: linear-gradient(135deg, #14171B 0%, #1D2127 50%, #262B32 100%);
+      border: 1px solid #464C56;
+      box-shadow:
+        0 3px 0 var(--tile-back-shadow, #101216),
+        0 5px 9px rgba(0, 0, 0, 0.48);
+    }
+
+    :root[data-tile-skin="black_gold"] .tile.dora-tile.tile-xs:not(.tile-G):not(.gallery-secret-tile):not(.skin-locked-tile),
+    :root[data-tile-skin="black_gold"] .tile.dora-tile.tile-result-hand:not(.tile-G):not(.gallery-secret-tile):not(.skin-locked-tile) {
+      box-shadow:
+        0 2px 0 var(--tile-back-shadow, #101216),
+        0 3px 6px rgba(0, 0, 0, 0.45);
+    }
+
+    :root[data-tile-skin="black_gold"] .tile.dora-tile:not(.tile-G):not(.gallery-secret-tile):not(.skin-locked-tile)::before {
+      display: none;
+    }
+
+    :root[data-tile-skin="black_gold"] .tile.dora-tile:not(.tile-G):not(.gallery-secret-tile):not(.skin-locked-tile) .tile-glyph-svg {
+      fill: url(#glyphBlackGoldRuby) #A84E4E;
+      filter: drop-shadow(0 1px 0 rgba(225, 175, 175, 0.20)) drop-shadow(0 -0.8px 0.6px rgba(0, 0, 0, 0.80));
+    }
+
+    :root[data-tile-skin="black_gold"] .tile.dora-tile.rinshan-tile:not(.tile-G):not(.gallery-secret-tile):not(.skin-locked-tile) {
+      --tile-color: #5C809E;
+      --tile-back-shadow: #101216;
+      background: linear-gradient(135deg, #14171B 0%, #1D2127 50%, #262B32 100%);
+      border: 1px solid #464C56;
+      box-shadow:
+        0 3px 0 var(--tile-back-shadow, #101216),
+        0 5px 9px rgba(0, 0, 0, 0.48);
+    }
+
+    :root[data-tile-skin="black_gold"] .tile.dora-tile.rinshan-tile.tile-xs:not(.tile-G):not(.gallery-secret-tile):not(.skin-locked-tile),
+    :root[data-tile-skin="black_gold"] .tile.dora-tile.rinshan-tile.tile-result-hand:not(.tile-G):not(.gallery-secret-tile):not(.skin-locked-tile) {
+      box-shadow:
+        0 2px 0 var(--tile-back-shadow, #101216),
+        0 3px 6px rgba(0, 0, 0, 0.45);
+    }
+
+    :root[data-tile-skin="black_gold"] .tile.dora-tile.rinshan-tile:not(.tile-G):not(.gallery-secret-tile):not(.skin-locked-tile) .tile-glyph-svg {
+      fill: url(#glyphBlackGoldSapphire) #5C809E;
+      filter: drop-shadow(0 1px 0 rgba(190, 212, 232, 0.20)) drop-shadow(0 -0.8px 0.6px rgba(0, 0, 0, 0.80));
+    }
+
+    /* GOLD Skin Specific Dora: Pure Gold / Platinum Silver Face Maintained + Enji (#7D2626) & Tetsukon (#2B4865) Ink */
+    :root[data-tile-skin="gold"] .tile.dora-tile:not(.tile-G):not(.gallery-secret-tile):not(.skin-locked-tile) {
+      --tile-color: #7D2626;
+      --tile-back-shadow: #9A6C1B;
+      background: linear-gradient(135deg, #F3E2AC 0%, #CFA952 48%, #A87F2E 100%);
+      border: 1.5px solid #8A3030;
+      box-shadow:
+        0 3px 0 var(--tile-back-shadow, #9A6C1B),
+        0 5px 9px rgba(0, 0, 0, 0.45);
+    }
+
+    :root[data-tile-skin="gold"] .tile.dora-tile.rinshan-tile:not(.tile-G):not(.gallery-secret-tile):not(.skin-locked-tile) {
+      --tile-color: #2B4865;
+      --tile-back-shadow: #C8CDD4;
+      background: linear-gradient(135deg, #EAECEF 0%, #DFE3E8 50%, #D4D8DF 100%);
+      border: 1.5px solid #355678;
+      box-shadow:
+        0 3px 0 var(--tile-back-shadow, #C8CDD4),
+        0 5px 9px rgba(0, 0, 0, 0.45);
+    }
+
+    :root[data-tile-skin="gold"] .tile.dora-tile.tile-xs:not(.tile-G):not(.gallery-secret-tile):not(.skin-locked-tile),
+    :root[data-tile-skin="gold"] .tile.dora-tile.tile-result-hand:not(.tile-G):not(.gallery-secret-tile):not(.skin-locked-tile) {
+      box-shadow:
+        0 2px 0 var(--tile-back-shadow, #9A6C1B),
+        0 3px 6px rgba(0, 0, 0, 0.42);
+    }
+
+    :root[data-tile-skin="gold"] .tile.dora-tile.rinshan-tile.tile-xs:not(.tile-G):not(.gallery-secret-tile):not(.skin-locked-tile),
+    :root[data-tile-skin="gold"] .tile.dora-tile.rinshan-tile.tile-result-hand:not(.tile-G):not(.gallery-secret-tile):not(.skin-locked-tile) {
+      box-shadow:
+        0 2px 0 var(--tile-back-shadow, #C8CDD4),
+        0 3px 6px rgba(0, 0, 0, 0.42);
+    }
+
+    :root[data-tile-skin="gold"] .tile.dora-tile:not(.tile-G):not(.gallery-secret-tile):not(.skin-locked-tile)::before {
+      display: none;
     }
 
     .result-yaku-name {
@@ -1176,6 +1324,7 @@
       height: 88px;
       pointer-events: none;
       color: var(--tile-color, #4A4A4A);
+      fill: currentColor;
       filter: drop-shadow(0 1px 0 rgba(255, 255, 255, 0.5)) drop-shadow(0 -0.8px 0.6px rgba(18, 12, 10, 0.34));
     }
 
@@ -1221,6 +1370,14 @@
       animation-duration: 0.94s;
     }
 
+    .cutin-overlay.cutin-fast.active {
+      animation-duration: 0.42s;
+    }
+
+    .cutin-overlay.cutin-fast.tsumo-fast.active {
+      animation-duration: 0.36s;
+    }
+
     @keyframes cutin-backdrop {
       0% { opacity: 0; }
       10% { opacity: 1; }
@@ -1261,6 +1418,14 @@
       animation-duration: 0.94s;
     }
 
+    .cutin-overlay.cutin-fast.active .cutin-band {
+      animation-duration: 0.42s;
+    }
+
+    .cutin-overlay.cutin-fast.tsumo-fast.active .cutin-band {
+      animation-duration: 0.36s;
+    }
+
     @keyframes cutin-band-motion {
       0% { opacity: 0; transform: rotate(-4.5deg) skewX(-8deg) translateX(-45vw) scaleY(0.25); }
       14% { opacity: 1; transform: rotate(-4.5deg) skewX(-8deg) translateX(0) scaleY(1.08); }
@@ -1294,12 +1459,25 @@
       animation-duration: 0.94s;
     }
 
+    .cutin-overlay.cutin-fast.active .cutin-romaji {
+      animation-duration: 0.42s;
+    }
+
+    .cutin-overlay.cutin-fast.tsumo-fast.active .cutin-romaji {
+      animation-duration: 0.36s;
+    }
+
     @keyframes cutin-text-zoom {
       0% { transform: scale(2.1); opacity: 0; letter-spacing: 0.26em; }
       16% { transform: scale(0.95); opacity: 1; letter-spacing: 0.08em; }
       24% { transform: scale(1.05); }
       78% { transform: scale(1.08); opacity: 1; }
       100% { transform: scale(1.22); opacity: 0; }
+    }
+
+    .cutin-overlay.secret.active {
+      pointer-events: auto;
+      cursor: pointer;
     }
 
     .cutin-overlay.secret .cutin-band {
@@ -1361,6 +1539,8 @@
     .osechinko-intro-overlay.active {
       display: flex;
       opacity: 1;
+      pointer-events: auto;
+      cursor: pointer;
     }
 
     .osechinko-intro-stage {
@@ -2063,6 +2243,36 @@
 
     .lite-wall-stack.double {
       box-shadow: 0 -4px 0 #D87B22, 0 -4px 0 1px #C6A888, 0 3px 0 #DAD2C2;
+    }
+
+    :root[data-tile-skin="monotone"] .lite-wall-stack {
+      background: #2C3035;
+      border-color: #D2D5D9;
+      box-shadow: 0 2px 0 #E2E4E6;
+    }
+
+    :root[data-tile-skin="monotone"] .lite-wall-stack.double {
+      box-shadow: 0 -4px 0 #2C3035, 0 -4px 0 1px #D2D5D9, 0 3px 0 #E2E4E6;
+    }
+
+    :root[data-tile-skin="gold"] .lite-wall-stack {
+      background: #9A6C1B;
+      border-color: #E6CE8A;
+      box-shadow: 0 2px 0 #B58D38;
+    }
+
+    :root[data-tile-skin="gold"] .lite-wall-stack.double {
+      box-shadow: 0 -4px 0 #9A6C1B, 0 -4px 0 1px #E6CE8A, 0 3px 0 #B58D38;
+    }
+
+    :root[data-tile-skin="black_gold"] .lite-wall-stack {
+      background: #101216;
+      border-color: #464C56;
+      box-shadow: 0 2px 0 #1E2228;
+    }
+
+    :root[data-tile-skin="black_gold"] .lite-wall-stack.double {
+      box-shadow: 0 -4px 0 #101216, 0 -4px 0 1px #464C56, 0 3px 0 #1E2228;
     }
 
     .lite-mid-row {
@@ -3148,8 +3358,8 @@
       <div class="menu-col-right">
         <div class="menu-section">
           <div class="menu-row">
-            <span>EFFECTS</span>
-            <button class="btn-toggle-fx" id="btnToggleEffects" type="button">ON</button>
+            <span>FAST MODE</span>
+            <button class="btn-toggle-fx off" id="btnToggleFastMode" type="button">OFF</button>
           </div>
         </div>
 

@@ -167,9 +167,9 @@
       unlockLabel: "COMPLETE ALL YAKU",
       normal: {
         faceTop: "#14171B",
-        faceMid: "#1E2228",
-        faceBottom: "#282D34",
-        side: "#1C2026",
+        faceMid: "#1D2127",
+        faceBottom: "#262B32",
+        side: "#1E2228",
         back: "#101216",
         glyphColor: "#E8C56E",
         roughness: 0.40,
@@ -180,12 +180,12 @@
         metallic: true
       },
       rinshan: {
-        faceTop: "#1A161A",
-        faceMid: "#221B20",
-        faceBottom: "#2A2024",
-        side: "#241B1F",
-        back: "#7A1F2B",
-        glyphColor: "#E8C56E",
+        faceTop: "#14171B",
+        faceMid: "#1D2127",
+        faceBottom: "#262B32",
+        side: "#1E2228",
+        back: "#101216",
+        glyphColor: "#DCE3EC",
         roughness: 0.40,
         metalness: 0.55,
         faceRoughness: 0.38,
@@ -234,6 +234,16 @@
         <stop offset="50%" stop-color="#C8A04B" />
         <stop offset="100%" stop-color="#8C6824" />
       </linearGradient>
+      <linearGradient id="glyphBlackGoldRuby" x1="0%" y1="0%" x2="100%" y2="100%">
+        <stop offset="0%" stop-color="#C97878" />
+        <stop offset="52%" stop-color="#9E4444" />
+        <stop offset="100%" stop-color="#6B2828" />
+      </linearGradient>
+      <linearGradient id="glyphBlackGoldSapphire" x1="0%" y1="0%" x2="100%" y2="100%">
+        <stop offset="0%" stop-color="#84A3BD" />
+        <stop offset="52%" stop-color="#517491" />
+        <stop offset="100%" stop-color="#314D66" />
+      </linearGradient>
     `;
     svg.appendChild(defs);
 
@@ -249,8 +259,6 @@
         path.setAttribute("stroke", "url(#glyphGoldMetallic)");
         path.setAttribute("stroke-width", "1.6");
         path.setAttribute("stroke-linejoin", "miter");
-      } else {
-        path.setAttribute("fill", "currentColor");
       }
       sym.appendChild(path);
       svg.appendChild(sym);
@@ -446,22 +454,43 @@
       ctx.fillRect(0, 0, w, h);
     }
 
-    if (isDora && !isSecretG) {
-      const aura = ctx.createRadialGradient(w * 0.5, h * 0.5, w * 0.16, w * 0.5, h * 0.5, h * 0.68);
-      aura.addColorStop(0, "rgba(210, 48, 54, 0.03)");
-      aura.addColorStop(1, pal.darkFace ? "rgba(224, 58, 64, 0.24)" : "rgba(205, 42, 48, 0.16)");
-      ctx.fillStyle = aura;
-      ctx.fillRect(0, 0, w, h);
+    const isBlackGold = skin.id === "black_gold";
+    const isGoldSkin = skin.id === "gold";
 
-      drawRoundedRectPath(ctx, 10, 10, w - 20, h - 20, 18);
-      ctx.strokeStyle = "rgba(214, 52, 58, 0.55)";
-      ctx.lineWidth = 4;
-      ctx.stroke();
+    if (isDora && !isSecretG) {
+      if (isBlackGold) {
+        // BLACK GOLD: no shimmer, no aura/glow; keep clean uniform dark inner border across all 4 states
+        drawRoundedRectPath(ctx, 12, 12, w - 24, h - 24, 18);
+        ctx.strokeStyle = "rgba(210, 218, 230, 0.14)";
+        ctx.lineWidth = 3;
+        ctx.stroke();
+      } else if (isGoldSkin) {
+        // GOLD: preserve pure gold / platinum silver surface; add thin enji or tetsukon border without glow/wash
+        drawRoundedRectPath(ctx, 10, 10, w - 20, h - 20, 18);
+        ctx.strokeStyle = isRinshanTile ? "#355678" : "#8A3030";
+        ctx.lineWidth = 4;
+        ctx.stroke();
+      } else {
+        const aura = ctx.createRadialGradient(w * 0.5, h * 0.5, w * 0.16, w * 0.5, h * 0.5, h * 0.68);
+        aura.addColorStop(0, "rgba(210, 48, 54, 0.03)");
+        aura.addColorStop(1, pal.darkFace ? "rgba(224, 58, 64, 0.24)" : "rgba(205, 42, 48, 0.16)");
+        ctx.fillStyle = aura;
+        ctx.fillRect(0, 0, w, h);
+
+        drawRoundedRectPath(ctx, 10, 10, w - 20, h - 20, 18);
+        ctx.strokeStyle = "rgba(214, 52, 58, 0.55)";
+        ctx.lineWidth = 4;
+        ctx.stroke();
+      }
     } else {
       drawRoundedRectPath(ctx, 12, 12, w - 24, h - 24, 18);
-      ctx.strokeStyle = pal.darkFace
-        ? "rgba(232, 197, 110, 0.22)"
-        : ((isSecretG || pal.metallic) ? "rgba(107, 75, 16, 0.24)" : "rgba(70, 56, 46, 0.10)");
+      if (isBlackGold && !isSecretG) {
+        ctx.strokeStyle = "rgba(210, 218, 230, 0.14)";
+      } else {
+        ctx.strokeStyle = pal.darkFace
+          ? "rgba(232, 197, 110, 0.22)"
+          : ((isSecretG || pal.metallic) ? "rgba(107, 75, 16, 0.24)" : "rgba(70, 56, 46, 0.10)");
+      }
       ctx.lineWidth = 3;
       ctx.stroke();
     }
@@ -478,9 +507,21 @@
     // 1) Lower lip catch-light
     ctx.save();
     ctx.translate(0, 1.35);
-    ctx.fillStyle = pal.darkFace
-      ? "rgba(255, 240, 190, 0.20)"
-      : ((isSecretG || pal.metallic) ? "rgba(255, 248, 210, 0.42)" : "rgba(255, 255, 255, 0.48)");
+    if (isBlackGold && !isSecretG) {
+      if (isDora && isRinshanTile) {
+        ctx.fillStyle = "rgba(190, 212, 232, 0.20)";
+      } else if (isDora) {
+        ctx.fillStyle = "rgba(225, 175, 175, 0.20)";
+      } else if (isRinshanTile) {
+        ctx.fillStyle = "rgba(230, 240, 255, 0.22)";
+      } else {
+        ctx.fillStyle = "rgba(255, 240, 190, 0.20)";
+      }
+    } else {
+      ctx.fillStyle = pal.darkFace
+        ? "rgba(255, 240, 190, 0.20)"
+        : ((isSecretG || pal.metallic) ? "rgba(255, 248, 210, 0.42)" : "rgba(255, 255, 255, 0.48)");
+    }
     ctx.fill(path2d, "evenodd");
     ctx.restore();
 
@@ -505,10 +546,37 @@
       ctx.strokeStyle = strokeGrad;
       ctx.lineWidth = 1.6;
       ctx.stroke(path2d);
+    } else if (isBlackGold && isDora) {
+      const fgGrad = ctx.createLinearGradient(0, 0, 120, 120);
+      if (isRinshanTile) {
+        // Blued-Steel Metallic Ink (Rinshan + Dora)
+        fgGrad.addColorStop(0.0, "#84A3BD");
+        fgGrad.addColorStop(0.52, "#517491");
+        fgGrad.addColorStop(1.0, "#314D66");
+        ctx.strokeStyle = "rgba(18, 30, 44, 0.55)";
+      } else {
+        // Smoked-Garnet Metallic Ink (Normal + Dora)
+        fgGrad.addColorStop(0.0, "#C97878");
+        fgGrad.addColorStop(0.52, "#9E4444");
+        fgGrad.addColorStop(1.0, "#6B2828");
+        ctx.strokeStyle = "rgba(52, 16, 16, 0.55)";
+      }
+      ctx.fillStyle = fgGrad;
+      ctx.fill(path2d, "evenodd");
+      ctx.lineWidth = 1.6;
+      ctx.stroke(path2d);
+    } else if (isGoldSkin && isDora) {
+      ctx.fillStyle = isRinshanTile ? "#2B4865" : "#7D2626";
+      ctx.fill(path2d, "evenodd");
+      ctx.strokeStyle = isRinshanTile ? "rgba(18, 32, 48, 0.42)" : "rgba(64, 16, 16, 0.40)";
+      ctx.lineWidth = 1.6;
+      ctx.stroke(path2d);
     } else {
       ctx.fillStyle = (pal.glyphColorMap && pal.glyphColorMap[type]) || pal.glyphColor || TILE_COLORS[type];
       ctx.fill(path2d, "evenodd");
-      ctx.strokeStyle = pal.darkFace ? "rgba(70, 48, 12, 0.45)" : "rgba(22, 16, 12, 0.38)";
+      ctx.strokeStyle = (isBlackGold && isRinshanTile)
+        ? "rgba(28, 34, 42, 0.55)"
+        : (pal.darkFace ? "rgba(70, 48, 12, 0.45)" : "rgba(22, 16, 12, 0.38)");
       ctx.lineWidth = 1.6;
       ctx.stroke(path2d);
     }

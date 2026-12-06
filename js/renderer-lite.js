@@ -17,7 +17,12 @@
       this.riverEl = null;
       this.meldsEl = null;
       this.handEl = null;
+      this.animSpeed = 1.0;
       this._onResize = () => this._updateActionAnchor();
+    }
+
+    setFastMode(enabled) {
+      this.animSpeed = enabled ? 2.0 : 1.0;
     }
 
     async init(container, callbacks = {}) {
@@ -199,11 +204,12 @@
           resolve();
           return;
         }
+        const spd = this.animSpeed || 1.0;
         this.handEl.lastElementChild.classList.add("single-revealed");
         if (typeof onImpact === "function") {
-          window.setTimeout(onImpact, 118);
+          window.setTimeout(onImpact, Math.round(118 / spd));
         }
-        window.setTimeout(resolve, 140);
+        window.setTimeout(resolve, Math.round(140 / spd));
       });
     }
 
@@ -213,11 +219,12 @@
           resolve();
           return;
         }
+        const spd = this.animSpeed || 1.0;
         this.handEl.classList.add("revealed");
         if (typeof onImpact === "function") {
-          window.setTimeout(onImpact, 134);
+          window.setTimeout(onImpact, Math.round(134 / spd));
         }
-        window.setTimeout(resolve, 160);
+        window.setTimeout(resolve, Math.round(160 / spd));
       });
     }
 

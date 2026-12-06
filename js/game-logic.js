@@ -531,6 +531,30 @@
     }
 
     search(0, needed);
+    if (best) {
+      const rinshanCounts = { A: 0, B: 0, C: 0, D: 0, E: 0, F: 0, G: 0 };
+      for (const tile of cleanHand) {
+        if (tile && tile.isRinshanTile && rinshanCounts[tile.type] !== undefined) {
+          rinshanCounts[tile.type] += 1;
+        }
+      }
+      const confirmedPart = best.allMelds.slice(0, confirmedMelds.length);
+      const closedPart = best.allMelds.slice(confirmedMelds.length).map((m) => ({
+        ...m,
+        rinshanFlags: new Array(m.tiles.length).fill(false)
+      }));
+      for (let mIdx = closedPart.length - 1; mIdx >= 0; mIdx--) {
+        const meld = closedPart[mIdx];
+        for (let i = meld.tiles.length - 1; i >= 0; i--) {
+          const t = meld.tiles[i];
+          if (rinshanCounts[t] > 0) {
+            meld.rinshanFlags[i] = true;
+            rinshanCounts[t] -= 1;
+          }
+        }
+      }
+      best.allMelds = [...confirmedPart, ...closedPart];
+    }
     return { best, hasCompletedShape };
   }
 
